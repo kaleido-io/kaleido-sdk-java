@@ -214,15 +214,24 @@ public class SubledgerClient extends ServiceClient {
     }
 
     /**
-     * The position of one asset in one account, empty when nothing was ever posted to it. The
-     * filters match stored values, so both take canonical URNs ({@link #accountUrn}, {@link #assetUrn}).
+     * The position of one asset in one account, empty when nothing was ever posted to it, including
+     * when the book does not exist yet. The filters match stored values, so both take canonical URNs
+     * ({@link #accountUrn}, {@link #assetUrn}).
      */
     public Optional<Position> getPosition(String bookRef, String accountUrn, String assetUrn) {
         var params = new LinkedHashMap<String, Object>();
         params.put("accountUrn", accountUrn);
         params.put("assetUrn", assetUrn);
         params.put("limit", 1);
-        var page = getPositions(bookRef, params);
+        ItemsResult<Position> page;
+        try {
+            page = getPositions(bookRef, params);
+        } catch (ServiceClientException e) {
+            if (e.status() == 404) {
+                return Optional.empty();
+            }
+            throw e;
+        }
         return page == null || page.items() == null ? Optional.empty() : page.items().stream().findFirst();
     }
 

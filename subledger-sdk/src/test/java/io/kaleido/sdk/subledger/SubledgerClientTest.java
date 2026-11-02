@@ -209,4 +209,14 @@ class SubledgerClientTest {
         subledger.answer = request -> ok("{\"count\":0,\"items\":[]}");
         assertTrue(client.getPosition("erc20", "x", "y").isEmpty());
     }
+
+    @Test
+    void aBookNotYetMadeHasNoPositions() {
+        subledger.answer = request -> status(404, "{\"error\":\"KA240283: book 'erc20' not found\"}");
+
+        assertTrue(subledger.client().getPosition("erc20", "x", "y").isEmpty());
+
+        subledger.answer = request -> status(500, "{}");
+        assertThrows(ServiceClientException.class, () -> subledger.client().getPosition("erc20", "x", "y"));
+    }
 }
