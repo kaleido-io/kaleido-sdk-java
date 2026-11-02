@@ -13,6 +13,8 @@ programming model.
   bindings and `ServiceClient`, the base for typed service clients.
 - [`asset-manager-sdk`](./asset-manager-sdk/README.md) — typed client for the Asset Manager:
   the data model, balances, and bulk upsert and query.
+- [`subledger-sdk`](./subledger-sdk/README.md) — typed client for the Subledger's accounting
+  API: books, accounts, journal entries and positions.
 - [`workflow-engine-sdk`](./workflow-engine-sdk/README.md) — build workflow engine
   providers: transaction handlers, event sources, and event processors.
 
