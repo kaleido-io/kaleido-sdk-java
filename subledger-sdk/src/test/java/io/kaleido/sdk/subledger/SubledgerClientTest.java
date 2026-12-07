@@ -7,11 +7,12 @@ package io.kaleido.sdk.subledger;
 import io.kaleido.sdk.core.config.ServiceBindingAuth;
 import io.kaleido.sdk.core.http.ServiceClientException;
 import io.kaleido.sdk.core.http.ServiceClientOptions;
-import io.kaleido.sdk.subledger.model.AccountClass;
+import io.kaleido.sdk.subledger.model.Account;
 import io.kaleido.sdk.subledger.model.AccountInput;
 import io.kaleido.sdk.subledger.model.BookInput;
-import io.kaleido.sdk.subledger.model.Direction;
 import io.kaleido.sdk.subledger.model.JournalEntryInput;
+import io.kaleido.sdk.subledger.model.Position;
+import io.kaleido.sdk.subledger.model.Posting;
 import io.kaleido.sdk.subledger.model.PostingInput;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -80,7 +81,7 @@ class SubledgerClientTest {
 
         var book = subledger.client().getOrCreateBook(new BookInput().name("erc20"));
 
-        assertEquals("urn:kld:book=erc20", book.urn());
+        assertEquals("urn:kld:book=erc20", book.getUrn());
         assertEquals(List.of(
                 "GET /api/v1/accounting/books/erc20",
                 "POST /api/v1/accounting/books {\"name\":\"erc20\"}"), subledger.sent());
@@ -104,10 +105,10 @@ class SubledgerClientTest {
         };
 
         var account = subledger.client().getOrCreateAccount("erc20",
-                new AccountInput().name("0xabc").ownerUrn("holders").accountClass(AccountClass.LIABILITY)
+                new AccountInput().name("0xabc").ownerUrn("holders").accountClass(AccountInput.AccountClassEnum.LIABILITY)
                         .labels(Map.of("chain", "evm")));
 
-        assertEquals("liability", account.accountClass());
+        assertEquals(Account.AccountClassEnum.LIABILITY, account.getAccountClass());
         assertEquals(List.of(
                 "GET /api/v1/accounting/books/erc20/accounts/0xabc",
                 "POST /api/v1/accounting/books/erc20/accounts {\"class\":\"liability\",\"labels\":{\"chain\":\"evm\"},"
@@ -121,9 +122,9 @@ class SubledgerClientTest {
         var client = subledger.client();
 
         client.getOrCreateAccount("b", new AccountInput().name("alice").ownerUrn("p")
-                .accountClass(AccountClass.ASSET).parentAccountUrn("deposits"));
+                .accountClass(AccountInput.AccountClassEnum.ASSET).parentAccountUrn("deposits"));
         client.getOrCreateAccount("b", new AccountInput().name("bob").ownerUrn("p")
-                .accountClass(AccountClass.ASSET).parentAccountUrn("urn:kld:book=b:account=deposits"));
+                .accountClass(AccountInput.AccountClassEnum.ASSET).parentAccountUrn("urn:kld:book=b:account=deposits"));
 
         assertEquals(List.of(
                 "GET /api/v1/accounting/books/b/accounts/deposits%3Aalice",
@@ -144,9 +145,9 @@ class SubledgerClientTest {
 
     private static final JournalEntryInput ENTRY = new JournalEntryInput().name("0xt-1").type("transfer")
             .correlationId("0xt")
-            .postings(List.of(posting("0xa", Direction.DEBIT), posting("0xb", Direction.CREDIT)));
+            .postings(List.of(posting("0xa", PostingInput.DirectionEnum.DEBIT), posting("0xb", PostingInput.DirectionEnum.CREDIT)));
 
-    private static PostingInput posting(String account, String direction) {
+    private static PostingInput posting(String account, PostingInput.DirectionEnum direction) {
         return new PostingInput().accountUrn(account).assetUrn("TKN").direction(direction).amount("5")
                 .effectiveTime("2026-01-01T00:00:00Z");
     }
@@ -162,8 +163,8 @@ class SubledgerClientTest {
         var posted = subledger.client().postJournalEntryIfAbsent("erc20", ENTRY);
 
         assertTrue(posted.created());
-        assertEquals(Direction.DEBIT, posted.entry().postings().getFirst().direction());
-        assertEquals("-5", posted.entry().postings().getFirst().signedAmount());
+        assertEquals(Posting.DirectionEnum.DEBIT, posted.entry().getPostings().getFirst().getDirection());
+        assertEquals("-5", posted.entry().getPostings().getFirst().getSignedAmount());
         assertEquals(List.of("POST /api/v1/accounting/books/erc20/journal-entries {\"correlationId\":\"0xt\","
                 + "\"name\":\"0xt-1\",\"postings\":["
                 + "{\"accountUrn\":\"0xa\",\"amount\":\"5\",\"assetUrn\":\"TKN\",\"direction\":\"debit\",\"effectiveTime\":\"2026-01-01T00:00:00Z\"},"
@@ -180,7 +181,7 @@ class SubledgerClientTest {
         var posted = subledger.client().postJournalEntryIfAbsent("erc20", ENTRY);
 
         assertFalse(posted.created());
-        assertEquals("0xt-1", posted.entry().name());
+        assertEquals("0xt-1", posted.entry().getName());
         assertEquals("GET /api/v1/accounting/books/erc20/journal-entries/0xt-1?includeChildren=true",
                 subledger.sent().getLast());
     }
@@ -207,8 +208,8 @@ class SubledgerClientTest {
         var position = client.getPosition("erc20", SubledgerClient.accountUrn("erc20", "0xb"),
                 SubledgerClient.assetUrn("TKN"));
 
-        assertEquals("5", position.orElseThrow().normalBalance());
-        assertEquals("liability", position.get().accountClass());
+        assertEquals("5", position.orElseThrow().getNormalBalance());
+        assertEquals(Position.AccountClassEnum.LIABILITY, position.get().getAccountClass());
         assertEquals("GET /api/v1/accounting/books/erc20/positions?accountUrn=urn%3Akld%3Abook%3Derc20%3Aaccount%3D0xb"
                 + "&assetUrn=urn%3Akld%3Aasset%3DTKN&limit=1", subledger.sent().getFirst());
 

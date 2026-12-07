@@ -1,34 +1,47 @@
 plugins {
     `java-library`
+    id("org.openapi.generator") version "7.12.0"
 }
 
 // The model types are generated from the service's OpenAPI document, so they are not in src.
-val codegen: SourceSet by sourceSets.creating
+val generatedModels = layout.buildDirectory.dir("generated/openapi")
 
-val generatedModels = layout.buildDirectory.dir("generated/sources/models/java")
-
-val generateModels by tasks.registering(JavaExec::class) {
-    description = "Generates the model types from swagger/subledger.yaml."
-    group = "build"
-    val swagger = layout.projectDirectory.file("swagger/subledger.yaml")
-    inputs.file(swagger).withPathSensitivity(PathSensitivity.NONE)
-    outputs.dir(generatedModels)
-    classpath = codegen.runtimeClasspath
-    mainClass.set("io.kaleido.sdk.subledger.codegen.ModelGenerator")
-    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
-    args(swagger.asFile.path, generatedModels.get().asFile.path, "io.kaleido.sdk.subledger.model")
+openApiGenerate {
+    generatorName.set("java")
+    library.set("native")
+    inputSpec.set(layout.projectDirectory.file("swagger/subledger.yaml").asFile.path)
+    outputDir.set(generatedModels.map { it.asFile.path })
+    modelPackage.set("io.kaleido.sdk.subledger.model")
+    // Models only: the client is hand-written on core-sdk's ServiceClient.
+    globalProperties.set(mapOf("models" to "", "modelDocs" to "false", "modelTests" to "false"))
+    // A property named for a Java keyword needs a name of its own.
+    nameMappings.set(mapOf("class" to "accountClass"))
+    // Times stay strings, as they are on the wire.
+    typeMappings.set(mapOf("OffsetDateTime" to "String"))
+    configOptions.set(mapOf(
+        "serializationLibrary" to "jackson",
+        "openApiNullable" to "false",
+        "useJakartaEe" to "true",
+        "annotationLibrary" to "none",
+        "documentationProvider" to "none",
+        "supportUrlQuery" to "false",
+        "containerDefaultToNull" to "true",
+        "enumUnknownDefaultCase" to "true",
+        "hideGenerationTimestamp" to "true",
+        // Unset fields are left out of the request instead of being sent as null.
+        "additionalModelTypeAnnotations" to
+            "@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)",
+    ))
 }
 
 sourceSets.main {
-    java.srcDir(generateModels)
+    java.srcDir(tasks.openApiGenerate.map { generatedModels.get().dir("src/main/java") })
 }
 
 dependencies {
     api(project(":core-sdk"))
-
-    "codegenImplementation"(platform(libs.jackson.bom))
-    "codegenImplementation"(libs.jackson.databind)
-    "codegenImplementation"(libs.jackson.dataformat.yaml)
+    // The generated model types are annotated with it.
+    api(libs.jakarta.annotation.api)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)

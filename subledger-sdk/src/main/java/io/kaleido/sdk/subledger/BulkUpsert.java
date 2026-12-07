@@ -84,7 +84,7 @@ public final class BulkUpsert implements SectionEntries<BulkUpsert> {
             if (item == null) {
                 throw new IllegalArgumentException("an item of " + section.path() + " is null");
             }
-            if (!(JSON.MAPPER.valueToTree(item) instanceof ObjectNode object)) {
+            if (!(Models.tree(item) instanceof ObjectNode object)) {
                 throw new IllegalArgumentException("an item of " + section.path() + " is not a JSON object: "
                         + item.getClass().getSimpleName());
             }

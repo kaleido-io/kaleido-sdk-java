@@ -164,12 +164,12 @@ public class SubledgerClient extends ServiceClient {
 
     /** Creates a book; a 409 when it exists. */
     public Book createBook(BookInput book) {
-        return post(books(), book, Book.class);
+        return post(books(), Models.tree(book), Book.class);
     }
 
     /** The book named in {@code book}, created when it does not exist. */
     public Book getOrCreateBook(BookInput book) {
-        return getOrCreate(() -> getBook(book.name()), () -> createBook(book));
+        return getOrCreate(() -> getBook(book.getName()), () -> createBook(book));
     }
 
     // ── Accounts ──
@@ -184,7 +184,7 @@ public class SubledgerClient extends ServiceClient {
 
     /** Creates an account; a 409 when it exists. */
     public Account createAccount(String bookRef, AccountInput account) {
-        return post(book(bookRef) + "/accounts", account, Account.class);
+        return post(book(bookRef) + "/accounts", Models.tree(account), Account.class);
     }
 
     /**
@@ -192,9 +192,9 @@ public class SubledgerClient extends ServiceClient {
      * is returned as it is, even when its owner or class differ.
      */
     public Account getOrCreateAccount(String bookRef, AccountInput account) {
-        var parent = account.parentAccountUrn();
-        var ref = parent == null || parent.isEmpty() ? account.name()
-                : parent + (parent.startsWith("urn:") ? ":account=" : ":") + account.name();
+        var parent = account.getParentAccountUrn();
+        var ref = parent == null || parent.isEmpty() ? account.getName()
+                : parent + (parent.startsWith("urn:") ? ":account=" : ":") + account.getName();
         return getOrCreate(() -> getAccount(bookRef, ref), () -> createAccount(bookRef, account));
     }
 
@@ -215,7 +215,7 @@ public class SubledgerClient extends ServiceClient {
      * of that name is already in the book.
      */
     public JournalEntry postJournalEntry(String bookRef, JournalEntryInput entry) {
-        return post(book(bookRef) + "/journal-entries", entry, JournalEntry.class);
+        return post(book(bookRef) + "/journal-entries", Models.tree(entry), JournalEntry.class);
     }
 
     /**
@@ -232,7 +232,7 @@ public class SubledgerClient extends ServiceClient {
             if (e.status() != 409) {
                 throw e;
             }
-            var existing = getJournalEntry(bookRef, entry.name()).orElseThrow(() -> e);
+            var existing = getJournalEntry(bookRef, entry.getName()).orElseThrow(() -> e);
             return new Posted(existing, false);
         }
     }

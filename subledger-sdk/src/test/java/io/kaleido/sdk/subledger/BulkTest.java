@@ -7,7 +7,6 @@ package io.kaleido.sdk.subledger;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.kaleido.sdk.core.http.ServiceClientException;
 import io.kaleido.sdk.subledger.model.AssetInput;
-import io.kaleido.sdk.subledger.model.Direction;
 import io.kaleido.sdk.subledger.model.HoldInput;
 import io.kaleido.sdk.subledger.model.JournalEntry;
 import io.kaleido.sdk.subledger.model.JournalEntryInput;
@@ -70,9 +69,9 @@ class BulkTest {
 
         var transactions = result.entries(Section.LIFECYCLE_TRANSACTIONS).get(0);
         assertEquals("urn:kld:transactiontype=td-transfer", transactions.root());
-        assertEquals("tx1", transactions.rows().get(0).name());
+        assertEquals("tx1", transactions.rows().get(0).getName());
         Transaction row = result.lifecycleTransactions().get(0);
-        assertEquals("urn:kld:transactiontype=td-transfer:transaction=tx1", row.urn());
+        assertEquals("urn:kld:transactiontype=td-transfer:transaction=tx1", row.getUrn());
         assertEquals("tx1", result.rows(Section.LIFECYCLE_TRANSACTIONS, JsonNode.class).get(0).get("name").asText());
         assertEquals("tx1", result.entries(Section.LIFECYCLE_TRANSACTIONS, Map.class).get(0).rows().get(0).get("name"));
 
@@ -87,8 +86,8 @@ class BulkTest {
     @Test
     void modelTypesAreItemsAndOnlyTheirSetFieldsAreSent() {
         var entry = new JournalEntryInput().name("wire-42").type("deposit").postings(List.of(
-                new PostingInput().accountUrn("cash").assetUrn("USD").direction(Direction.DEBIT).amount("10000"),
-                new PostingInput().accountUrn("alice").assetUrn("USD").direction(Direction.CREDIT).amount("10000")));
+                new PostingInput().accountUrn("cash").assetUrn("USD").direction(PostingInput.DirectionEnum.DEBIT).amount("10000"),
+                new PostingInput().accountUrn("alice").assetUrn("USD").direction(PostingInput.DirectionEnum.CREDIT).amount("10000")));
 
         var body = new BulkUpsert().add(Section.ACCOUNTING_JOURNAL_ENTRIES, "primary",
                 SectionSettings.of(UpdateStrategy.CREATE_OR_IGNORE), List.of(entry)).json();
@@ -143,7 +142,7 @@ class BulkTest {
 
         var books = result.pages(Section.ACCOUNTING_BOOKS).get(0);
         assertNull(books.root());
-        assertEquals("primary", books.items().get(0).name());
+        assertEquals("primary", books.items().get(0).getName());
         assertEquals(1L, books.count());
         assertTrue(books.allItems());
 
@@ -154,8 +153,8 @@ class BulkTest {
 
         List<JournalEntry> entries = result.accountingJournalEntries();
         assertEquals(1, entries.size());
-        assertEquals("wire-42", entries.get(0).name());
-        assertEquals("10000", entries.get(0).postings().get(0).amount());
+        assertEquals("wire-42", entries.get(0).getName());
+        assertEquals("10000", entries.get(0).getPostings().get(0).getAmount());
 
         assertEquals(List.of(), result.pages(Section.TOKEN_BALANCES));
         assertEquals(List.of(), result.tokenBalances());

@@ -60,21 +60,22 @@ events can be queried but not written.
 
 The types in `io.kaleido.sdk.subledger.model` that mirror the service's schemas (`AssetInput`,
 `Transaction`, `JournalEntry`, …) are generated from its OpenAPI document,
-[`swagger/subledger.yaml`](./swagger/subledger.yaml), when the module is built; they are not in
-`src`. Each field has a getter and a fluent setter of its name, and fields left unset are not
-sent. An IDE shows them once the module has been built or `generateModels` has run.
+[`swagger/subledger.yaml`](./swagger/subledger.yaml), by
+[OpenAPI Generator](https://openapi-generator.tech) when the module is built; they are not in
+`src`. Each field has a fluent setter of its name beside the usual `get` and `set`, and fields
+left unset are not sent. An IDE shows them once the module has been built or
+`./gradlew :subledger-sdk:openApiGenerate` has run.
 
 ```java
 var leg = new LegInput().transactionUrn("tx1").name("main").assetUrn("USD").amount("100");
-String asset = leg.assetUrn();
+String asset = leg.getAssetUrn();
 ```
 
-Amounts and other big integers are strings, as on the wire, and so are fields with a fixed set
-of values, so a value the service adds later still reads; the allowed values are in each
-field's Javadoc. To take a new version of the API, replace the swagger file and build:
-`./gradlew :subledger-sdk:generateModels` writes the sources to
-`build/generated/sources/models`, along with the per-collection methods, and
-`SectionSwaggerTest` fails if `Section` no longer matches the document.
+Amounts and other big integers are strings, as on the wire, and so are times. A field with a
+fixed set of values is an enum inside its type, such as `PostingInput.DirectionEnum`; a value
+the service adds later reads as `UNKNOWN_DEFAULT_OPEN_API` instead of failing. To take a new
+version of the API, replace the swagger file and build: `SectionSwaggerTest` fails if `Section`
+no longer matches the document, and `SectionMethodsTest` if a section lacks its named methods.
 
 ### BulkUpsertBuilder
 
@@ -154,14 +155,15 @@ its credits less its debits, and `normalBalance` is the balance on the class's n
 ```java
 subledger.getOrCreateBook(new BookInput().name("primary"));
 subledger.getOrCreateAccount("primary",
-        new AccountInput().name("alice").ownerUrn("alice").accountClass(AccountClass.LIABILITY));
+        new AccountInput().name("alice").ownerUrn("alice")
+                .accountClass(AccountInput.AccountClassEnum.LIABILITY));
 
 // The entry's name is its identity in the book, so a replay changes nothing.
 var posted = subledger.postJournalEntryIfAbsent("primary", new JournalEntryInput().name("wire-42").type("deposit")
         .postings(List.of(
-                new PostingInput().accountUrn("cash").assetUrn("USD").direction(Direction.DEBIT)
+                new PostingInput().accountUrn("cash").assetUrn("USD").direction(PostingInput.DirectionEnum.DEBIT)
                         .amount("10000").effectiveTime("2026-01-01T00:00:00Z"),
-                new PostingInput().accountUrn("alice").assetUrn("USD").direction(Direction.CREDIT)
+                new PostingInput().accountUrn("alice").assetUrn("USD").direction(PostingInput.DirectionEnum.CREDIT)
                         .amount("10000").effectiveTime("2026-01-01T00:00:00Z"))));
 
 Optional<Position> alice = subledger.getPosition("primary",
