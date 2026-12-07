@@ -1,4 +1,6 @@
-# The OpenAPI document of the Kaleido Subledger service, vendored. The model types are generated from it.
+# DO NOT EDIT BY HAND. This is a vendored copy of the Kaleido Subledger service's OpenAPI document.
+# To take a newer version of the API, replace the whole file; the model types in
+# io.kaleido.sdk.subledger.model are generated from it at build time.
 components:
   schemas:
     Account:
