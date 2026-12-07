@@ -170,6 +170,12 @@ Optional<Position> alice = subledger.getPosition("primary",
         SubledgerClient.accountUrn("primary", "alice"), SubledgerClient.assetUrn("USD"));
 ```
 
+### Sample
+
+[`samples/subledger-erc20-indexer`](../samples/subledger-erc20-indexer) is a workflow engine
+provider that indexes an ERC-20 contract's transfers into the Subledger with the bulk upsert
+builder.
+
 ### Install
 
 ```kotlin

@@ -32,7 +32,8 @@ client.transactionHandler("my-handler", myHandler)
 See the [workflow engine SDK README](./workflow-engine-sdk/README.md) for the configuration
 model, handler types, and complete examples, and
 [`samples/workflow-engine-getting-started`](./samples/workflow-engine-getting-started) for a
-runnable provider.
+runnable provider. [`samples/subledger-erc20-indexer`](./samples/subledger-erc20-indexer) is a
+provider that indexes ERC-20 transfers into the Subledger.
 
 ## Installation
 

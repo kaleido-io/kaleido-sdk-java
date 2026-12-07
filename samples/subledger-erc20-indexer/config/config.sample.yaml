@@ -1,0 +1,23 @@
+# Connection details for the ERC-20 indexer (KALEIDO_CONFIG_FILE).
+# Copy this file to config/config.yaml and fill in your values.
+
+workflow-engine:
+  providerName: subledger-erc20-indexer
+  providerMetadata:
+    displayName: Subledger ERC-20 Indexer
+    description: Indexes ERC-20 Transfer events into the Kaleido Subledger
+  url: https://my-account.my-kaleido.io/endpoint/my-environment/my-workflow-engine/rest
+  auth:
+    type: basic
+    username: my-api-key-name
+    password: my-api-key
+
+# The Subledger the indexer writes to.
+service-bindings:
+  subledger:
+    bindingType: non-hosted
+    url: https://my-account.my-kaleido.io/endpoint/my-environment/my-subledger/rest
+    auth:
+      type: basic
+      username: my-api-key-name
+      password: my-api-key
