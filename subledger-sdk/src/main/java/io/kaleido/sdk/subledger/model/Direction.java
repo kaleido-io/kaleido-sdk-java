@@ -4,10 +4,10 @@
 
 package io.kaleido.sdk.subledger.model;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 /** A posting's side. A position's balance is its credits less its debits. */
-public enum Direction {
-    @JsonProperty("debit") DEBIT,
-    @JsonProperty("credit") CREDIT
+public final class Direction {
+    private Direction() {}
+
+    public static final String DEBIT = "debit";
+    public static final String CREDIT = "credit";
 }

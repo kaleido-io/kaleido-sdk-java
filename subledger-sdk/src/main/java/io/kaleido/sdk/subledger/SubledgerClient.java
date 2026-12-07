@@ -12,10 +12,13 @@ import io.kaleido.sdk.subledger.model.Account;
 import io.kaleido.sdk.subledger.model.AccountInput;
 import io.kaleido.sdk.subledger.model.Book;
 import io.kaleido.sdk.subledger.model.BookInput;
+import io.kaleido.sdk.subledger.model.BulkQueryResult;
+import io.kaleido.sdk.subledger.model.BulkUpsertResult;
 import io.kaleido.sdk.subledger.model.ItemsResult;
 import io.kaleido.sdk.subledger.model.JournalEntry;
 import io.kaleido.sdk.subledger.model.JournalEntryInput;
 import io.kaleido.sdk.subledger.model.Position;
+import io.kaleido.sdk.subledger.model.Status;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -26,8 +29,8 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * Typed client for the Subledger's accounting API: books, accounts, journal entries and
- * positions.
+ * Typed client for the Subledger: bulk upsert and bulk query across every collection, and the
+ * accounting API's books, accounts, journal entries and positions.
  *
  * <pre>{@code
  * // Inside a workflow engine provider, as the user behind the request:
@@ -116,6 +119,37 @@ public class SubledgerClient extends ServiceClient {
     /** The canonical URN of a registry asset. */
     public static String assetUrn(String asset) {
         return "urn:kld:asset=" + asset;
+    }
+
+    // ── Status ──
+
+    public Status getStatus() {
+        return get(apiPrefix + "/status", Status.class);
+    }
+
+    // ── Bulk ──
+
+    /**
+     * Writes any mix of collections in one request. Each row may be named only once;
+     * {@link #newBulkUpsertBuilder} combines repeats for you.
+     */
+    public BulkUpsertResult bulkUpsert(BulkUpsert upsert) {
+        return put(apiPrefix + "/bulk", upsert, BulkUpsertResult.class);
+    }
+
+    /** Queries any mix of collections in one request. */
+    public BulkQueryResult bulkQuery(BulkQuery query) {
+        return post(apiPrefix + "/bulk/query", query, BulkQueryResult.class);
+    }
+
+    /**
+     * A new, empty {@link BulkUpsertBuilder} that sends through this client.
+     *
+     * @param defaults the settings of every section the builder is not configured otherwise for;
+     *                 needs an {@code updateStrategy}
+     */
+    public BulkUpsertBuilder newBulkUpsertBuilder(SectionSettings defaults) {
+        return new BulkUpsertBuilder(this, defaults);
     }
 
     // ── Books ──

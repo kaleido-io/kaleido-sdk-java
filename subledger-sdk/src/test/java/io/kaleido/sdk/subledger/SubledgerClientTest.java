@@ -78,7 +78,7 @@ class SubledgerClientTest {
                 ? status(404, "{\"error\":\"not found\"}")
                 : ok("{\"id\":1,\"urn\":\"urn:kld:book=erc20\",\"name\":\"erc20\"}");
 
-        var book = subledger.client().getOrCreateBook(BookInput.named("erc20"));
+        var book = subledger.client().getOrCreateBook(new BookInput().name("erc20"));
 
         assertEquals("urn:kld:book=erc20", book.urn());
         assertEquals(List.of(
@@ -87,7 +87,7 @@ class SubledgerClientTest {
 
         subledger.requests.clear();
         subledger.answer = request -> ok("{\"id\":1,\"urn\":\"urn:kld:book=erc20\",\"name\":\"erc20\"}");
-        subledger.client().getOrCreateBook(BookInput.named("erc20"));
+        subledger.client().getOrCreateBook(new BookInput().name("erc20"));
         assertEquals(List.of("GET /api/v1/accounting/books/erc20"), subledger.sent());
     }
 
@@ -104,7 +104,8 @@ class SubledgerClientTest {
         };
 
         var account = subledger.client().getOrCreateAccount("erc20",
-                AccountInput.of("0xabc", "holders", AccountClass.LIABILITY).withLabels(Map.of("chain", "evm")));
+                new AccountInput().name("0xabc").ownerUrn("holders").accountClass(AccountClass.LIABILITY)
+                        .labels(Map.of("chain", "evm")));
 
         assertEquals("liability", account.accountClass());
         assertEquals(List.of(
@@ -119,9 +120,10 @@ class SubledgerClientTest {
         subledger.answer = request -> ok("{\"name\":\"alice\"}");
         var client = subledger.client();
 
-        client.getOrCreateAccount("b", new AccountInput("alice", "p", AccountClass.ASSET, "deposits", null, null));
-        client.getOrCreateAccount("b", new AccountInput("bob", "p", AccountClass.ASSET,
-                "urn:kld:book=b:account=deposits", null, null));
+        client.getOrCreateAccount("b", new AccountInput().name("alice").ownerUrn("p")
+                .accountClass(AccountClass.ASSET).parentAccountUrn("deposits"));
+        client.getOrCreateAccount("b", new AccountInput().name("bob").ownerUrn("p")
+                .accountClass(AccountClass.ASSET).parentAccountUrn("urn:kld:book=b:account=deposits"));
 
         assertEquals(List.of(
                 "GET /api/v1/accounting/books/b/accounts/deposits%3Aalice",
@@ -140,10 +142,14 @@ class SubledgerClientTest {
 
     // ── Journal entries and positions ───────────────────────────────────────
 
-    private static final JournalEntryInput ENTRY = JournalEntryInput.of("0xt-1", "transfer", List.of(
-                    PostingInput.debit("0xa", "TKN", "5", "2026-01-01T00:00:00Z"),
-                    PostingInput.credit("0xb", "TKN", "5", "2026-01-01T00:00:00Z")))
-            .withCorrelationId("0xt");
+    private static final JournalEntryInput ENTRY = new JournalEntryInput().name("0xt-1").type("transfer")
+            .correlationId("0xt")
+            .postings(List.of(posting("0xa", Direction.DEBIT), posting("0xb", Direction.CREDIT)));
+
+    private static PostingInput posting(String account, String direction) {
+        return new PostingInput().accountUrn(account).assetUrn("TKN").direction(direction).amount("5")
+                .effectiveTime("2026-01-01T00:00:00Z");
+    }
 
     @Test
     void anEntryIsPostedWithItsPostings() {

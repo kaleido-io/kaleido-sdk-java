@@ -1,7 +1,7 @@
 # Kaleido Subledger SDK
 
-A typed client for the Subledger's accounting API: books, accounts, journal entries and
-positions. It is built on [`core-sdk`](../core-sdk/README.md)'s `ServiceClient`, so it reaches the
+A typed client for the Subledger: bulk upsert and bulk query across every collection, and the
+accounting API's books, accounts, journal entries and positions. It is built on [`core-sdk`](../core-sdk/README.md)'s `ServiceClient`, so it reaches the
 Subledger the same way through a hosted or a non-hosted binding.
 
 ### Creating a client
@@ -14,6 +14,137 @@ var subledger = new SubledgerClient(context.serviceClientOptions("subledger", au
 var subledger = SubledgerClient.fromConfig();
 ```
 
+### Bulk upsert and bulk query
+
+A bulk body groups collections by module: registry, accounting, blockchain, token and lifecycle.
+Each collection has its own methods, named for its module and itself: `addRegistryAssets`,
+`queryAccountingJournalEntries`, `lifecycleTransactions()`. A collection written under a root (a
+book, a chain, a token or a transaction type) takes that root first, and one entry per root; the
+others take a single entry.
+
+```java
+var settings = SectionSettings.of(UpdateStrategy.CREATE_ONLY, LabelStrategy.CREATE_OR_IGNORE);
+
+// PUT /api/v1/bulk
+BulkUpsertResult written = subledger.bulkUpsert(new BulkUpsert()
+        .addRegistryAssets(settings, List.of(new AssetInput().name("USD").decimals(2)))
+        .addLifecycleTransactions("td-transfer", settings.withOptions(ReturnOptions.ROWS),
+                List.of(new TransactionInput().name("tx1").labels(Map.of("uetr", "demo-uetr-tx1")))));
+List<Transaction> rows = written.lifecycleTransactions();
+
+// POST /api/v1/bulk/query
+BulkQueryResult found = subledger.bulkQuery(new BulkQuery()
+        .queryLifecycleTransactions("td-transfer", Query.create().eq("label.uetr", "demo-uetr-tx1"))
+        .queryRegistryAssets(Query.create().limit(10))
+        .includeChildren(true));
+List<Transaction> transactions = found.lifecycleTransactions();
+List<Asset> assets = found.registryAssets();
+```
+
+`SectionSettings` are the settings the service takes with each entry: `updateStrategy`, what
+to do with a row that already exists, is required; `labelStrategy` is required when the items
+carry labels; and the entry reports back only what its `ReturnOptions` ask for.
+
+The same methods exist in a form that takes the collection as a value, for code that chooses it
+at run time: `add(Section.REGISTRY_ASSETS, settings, items)`, `query(Section.REGISTRY_ASSETS,
+query)`, `found.items(Section.REGISTRY_ASSETS)`. A `Section` carries the types it is written
+and read as. To read rows as a type of your own, a `Map` or a `JsonNode` instead, pass it:
+`found.items(Section.REGISTRY_ASSETS, JsonNode.class)`.
+
+A query result has a page (`count`, `allItems`, `items`) per query: `pages(section)` returns
+them in the order asked, each with the root it read, and a method such as
+`accountingJournalEntries()` returns the items of all of them. Positions, postings, token balances and balance changes, and lifecycle
+events can be queried but not written.
+
+### Model types
+
+The types in `io.kaleido.sdk.subledger.model` that mirror the service's schemas (`AssetInput`,
+`Transaction`, `JournalEntry`, …) are generated from its OpenAPI document,
+[`swagger/subledger.yaml`](./swagger/subledger.yaml), when the module is built; they are not in
+`src`. Each field has a getter and a fluent setter of its name, and fields left unset are not
+sent. An IDE shows them once the module has been built or `generateModels` has run.
+
+```java
+var leg = new LegInput().transactionUrn("tx1").name("main").assetUrn("USD").amount("100");
+String asset = leg.assetUrn();
+```
+
+Amounts and other big integers are strings, as on the wire, and so are fields with a fixed set
+of values, so a value the service adds later still reads; the allowed values are in each
+field's Javadoc. To take a new version of the API, replace the swagger file and build:
+`./gradlew :subledger-sdk:generateModels` writes the sources to
+`build/generated/sources/models`, along with the per-collection methods, and
+`SectionSwaggerTest` fails if `Section` no longer matches the document.
+
+### BulkUpsertBuilder
+
+A bulk body may name each row only once. The builder collects writes as you find them and
+combines repeats of a row before sending.
+
+```java
+var batch = subledger.newBulkUpsertBuilder(
+        SectionSettings.of(UpdateStrategy.CREATE_ONLY, LabelStrategy.CREATE_OR_IGNORE));
+batch.configure(Section.LIFECYCLE_TRANSACTIONS, SectionSettings.NONE.withOptions(ReturnOptions.ROWS));
+
+batch.addLifecycleTransaction("td-transfer", new TransactionInput().name("tx1"));
+batch.addLifecycleLeg("td-transfer", new LegInput().transactionUrn("tx1").name("main")
+        .assetUrn("USD").amount("100").fromUrn("alice").toUrn("bob"));
+
+Optional<BulkUpsertResult> result = batch.execute();
+```
+
+| Method | Description |
+| --- | --- |
+| `add<Module><Item>(item, [duplicates])` | Adds an item to a collection that is not under a root, such as `addRegistryAsset(asset)` |
+| `add<Module><Item>(root, item, [updateStrategy], [duplicates])` | Adds an item to a collection under a root, such as `addAccountingHold("primary", hold, UpdateStrategy.CREATE_ONLY)` |
+| `add(section, [root,] items, [duplicates])` | The same for several items, with the collection as a `Section` |
+| `configure(section, settings)` | Overrides the default settings for a section, field by field |
+| `addFinalizer(fn)` | Runs `fn` after the next successful `execute()` |
+| `toBulkUpsert()` | The body for the items held |
+| `addRaw(section, root, items, updateStrategy, duplicates)` | Adds items as a `Map`, a `JsonNode` or a type of your own, to send a field the model type does not have yet |
+| `clearConfiguration([section])` | Forgets what `configure` set; a setting otherwise keeps the first value it is given |
+| `execute()` | Sends the body and returns its result, empty when there was nothing to send. Items and finalizers are cleared whether it succeeds or throws; settings are kept |
+| `autoFlush(n)` | A wrapper that executes each time `n` rows are held, so no request carries more; call its `execute()` at the end for the rest, and `onFlush(fn)` to receive each flush's result |
+| `hasUpdates()`, `count()` | What the builder holds |
+
+An item of a collection under a root can be added with its own `updateStrategy`, in place of
+the collection's. It is sent in the same request, in an entry of its own, and the items added
+without one are not affected. A row has one strategy: adding it again with another throws
+`IllegalArgumentException`. A collection that is not under a root (`registry.*`,
+`accounting.books`, `blockchain.chains`, `token.tokens`, `lifecycle.transactionTypes` and
+`lifecycle.signals`) has a single entry in a request and so one strategy, set with `configure`;
+its add methods take none.
+
+Items for the same row are combined by `DuplicateStrategy`: `MERGE` (the default) deep-merges,
+`SKIP` keeps the first and `REPLACE` keeps the last. A merge joins objects such as labels field
+by field and replaces any other value, a list included: adding a journal entry twice leaves it
+with its postings once. An item needs the field that names its row, such as `name`. A row is identified by its section, its
+root and the section's identity fields (`Section.identity()`). Refs are compared as written: a
+name and a full URN for the same parent are not combined, and the service rejects the request
+with `KA240225` when both resolve to the same URN. The root is the one the add is given; a root
+field set on the item itself, such as `bookUrn`, is not looked at.
+
+When the upsert fails, `execute()` throws `BulkUpsertFailedException`, a
+`ServiceClientException` that holds the upsert the builder no longer does, so it can be sent
+again with `subledger.bulkUpsert(e.upsert())`. With auto-flush, the add that caused the flush
+throws it; rows sent by earlier flushes stay written. A row is merged only while it is held: an
+item for a row an earlier flush already sent goes out again as an item of its own.
+
+### Errors
+
+A failed request throws `ServiceClientException`. `SubledgerErrors.code(e)` reads its
+`KAxxxxxx` code, and `SubledgerErrors` names the common ones:
+
+```java
+try {
+    batch.execute();
+} catch (ServiceClientException e) {
+    if (SubledgerErrors.code(e).filter(SubledgerErrors.PARENT_NOT_FOUND::equals).isPresent()) {
+        // a parent the batch refers to does not exist
+    }
+}
+```
+
 ### Booking
 
 An account belongs to a registry party and has a class; a journal entry's postings net to zero
@@ -21,13 +152,17 @@ per asset. Amounts are integers in the asset's minor units, as strings. A positi
 its credits less its debits, and `normalBalance` is the balance on the class's normal side.
 
 ```java
-subledger.getOrCreateBook(BookInput.named("primary"));
-subledger.getOrCreateAccount("primary", AccountInput.of("alice", "alice", AccountClass.LIABILITY));
+subledger.getOrCreateBook(new BookInput().name("primary"));
+subledger.getOrCreateAccount("primary",
+        new AccountInput().name("alice").ownerUrn("alice").accountClass(AccountClass.LIABILITY));
 
 // The entry's name is its identity in the book, so a replay changes nothing.
-var posted = subledger.postJournalEntryIfAbsent("primary", JournalEntryInput.of("wire-42", "deposit", List.of(
-        PostingInput.debit("cash", "USD", "10000", "2026-01-01T00:00:00Z"),
-        PostingInput.credit("alice", "USD", "10000", "2026-01-01T00:00:00Z"))));
+var posted = subledger.postJournalEntryIfAbsent("primary", new JournalEntryInput().name("wire-42").type("deposit")
+        .postings(List.of(
+                new PostingInput().accountUrn("cash").assetUrn("USD").direction(Direction.DEBIT)
+                        .amount("10000").effectiveTime("2026-01-01T00:00:00Z"),
+                new PostingInput().accountUrn("alice").assetUrn("USD").direction(Direction.CREDIT)
+                        .amount("10000").effectiveTime("2026-01-01T00:00:00Z"))));
 
 Optional<Position> alice = subledger.getPosition("primary",
         SubledgerClient.accountUrn("primary", "alice"), SubledgerClient.assetUrn("USD"));
