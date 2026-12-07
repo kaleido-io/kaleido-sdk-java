@@ -11,7 +11,7 @@ java {
     }
 }
 
-val sdkVersion = providers.gradleProperty("sdkVersion").getOrElse("26.5.0-rc.1")
+val sdkVersion = providers.gradleProperty("sdkVersion").getOrElse("1.0.0-rc.3")
 
 dependencies {
     implementation("io.kaleido:workflow-engine-sdk:$sdkVersion")
