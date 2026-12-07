@@ -31,10 +31,10 @@ import java.util.List;
  * its {@link ReturnOptions} asked for.
  *
  * <pre>{@code
- * List<Transaction> transactions = result.lifecycleTransactions();
+ * List<Transaction> transactions = result.rows(Section.LIFECYCLE_TRANSACTIONS);
  * }</pre>
  */
-public final class BulkUpsertResult implements SectionRows {
+public final class BulkUpsertResult {
 
     private final JsonNode json;
 
@@ -64,7 +64,6 @@ public final class BulkUpsertResult implements SectionRows {
     }
 
     /** The rows of every entry of a section; empty unless rows were asked for. */
-    @Override
     public <O> List<O> rows(Section<?, O> section) {
         return rows(section, section.outputType());
     }

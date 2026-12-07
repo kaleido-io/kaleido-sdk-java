@@ -19,6 +19,7 @@ package io.kaleido.subledger.sample.erc20;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.kaleido.sdk.subledger.BulkUpsertBuilder;
 import io.kaleido.sdk.subledger.SectionSettings;
+import io.kaleido.sdk.subledger.Section;
 import io.kaleido.sdk.subledger.SubledgerClient;
 import io.kaleido.sdk.subledger.UpdateStrategy;
 import io.kaleido.sdk.subledger.model.AssetInput;
@@ -78,9 +79,10 @@ public class Erc20Indexer implements EventProcessor {
     /** Makes sure the asset, the chain and the token exist. Safe to run again. */
     public void setup() {
         subledger.apply(null).newBulkUpsertBuilder(IGNORE_EXISTING)
-                .addRegistryAsset(new AssetInput().name(config.symbol()).decimals(config.decimals()))
-                .addBlockchainChain(new ChainInput().name(config.chain()).locator("eip155:" + config.chainId()))
-                .addTokenToken(new TokenInput()
+                .add(Section.REGISTRY_ASSETS, new AssetInput().name(config.symbol()).decimals(config.decimals()))
+                .add(Section.BLOCKCHAIN_CHAINS,
+                        new ChainInput().name(config.chain()).locator("eip155:" + config.chainId()))
+                .add(Section.TOKEN_TOKENS, new TokenInput()
                         .name(config.name())
                         .chainUrn(config.chainUrn())
                         .standard("erc20")
@@ -135,11 +137,11 @@ public class Erc20Indexer implements EventProcessor {
                 }
             }
 
-            builder.addBlockchainTransaction(config.chain(), new ChainTransactionInput()
+            builder.add(Section.BLOCKCHAIN_TRANSACTIONS, config.chain(), new ChainTransactionInput()
                     .name(hash)
                     .source(NAME)
                     .info(Map.of("blockNumber", block)));
-            builder.addTokenTransfer(config.name(), new TransferInput()
+            builder.add(Section.TOKEN_TRANSFERS, config.name(), new TransferInput()
                     .name(block + "/" + txIndex + "/" + event.path("logIndex").asText())
                     .timestamp(tx.path("block").path("timestamp").asText())
                     .originUrn(config.transactionUrn(hash))

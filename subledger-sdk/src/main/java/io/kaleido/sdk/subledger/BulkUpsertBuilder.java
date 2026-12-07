@@ -23,6 +23,7 @@ import io.kaleido.sdk.core.http.ServiceClientException;
 import io.kaleido.sdk.subledger.model.BulkUpsertResult;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,15 +41,15 @@ import java.util.Optional;
  *         SectionSettings.of(UpdateStrategy.CREATE_ONLY, LabelStrategy.CREATE_OR_IGNORE));
  * batch.configure(Section.LIFECYCLE_TRANSACTIONS, SectionSettings.NONE.withOptions(ReturnOptions.ROWS));
  *
- * batch.addLifecycleTransaction("td-transfer", new TransactionInput().name("tx1"));
- * batch.addLifecycleLeg("td-transfer", new LegInput().transactionUrn("tx1").name("main")
+ * batch.add(Section.LIFECYCLE_TRANSACTIONS, "td-transfer", new TransactionInput().name("tx1"));
+ * batch.add(Section.LIFECYCLE_LEGS, "td-transfer", new LegInput().transactionUrn("tx1").name("main")
  *         .assetUrn("USD").amount("100").fromUrn("alice").toUrn("bob"));
  *
  * Optional<BulkUpsertResult> result = batch.execute();
  * }</pre>
  *
- * <p>There is an {@code add} method for each section, such as {@code addRegistryAsset}; the
- * {@code add} methods that take a {@link Section} add several items at once.
+ * <p>A {@link Section} carries the type of its items, so {@code add} accepts only those, and
+ * takes a root exactly when the section is under one. {@code addAll} adds several items at once.
  *
  * <p>A row is identified by its section, its root and the section's {@link Section#identity()
  * identity fields}. Refs are compared as written: a name and a full URN for the same parent are
@@ -59,7 +60,7 @@ import java.util.Optional;
  * defaults and {@link #configure} settings are kept, so the builder can be filled again. It is
  * not thread-safe.
  */
-public final class BulkUpsertBuilder implements SectionAdders<BulkUpsertBuilder> {
+public final class BulkUpsertBuilder {
 
     private record SectionKey(Section<?, ?> section, String root) {
     }
@@ -90,47 +91,66 @@ public final class BulkUpsertBuilder implements SectionAdders<BulkUpsertBuilder>
         this.defaults = defaults;
     }
 
-    /** Adds items to a section that is not written under a root, merging repeats of a row. */
-    public <I> BulkUpsertBuilder add(Section<I, ?> section, List<? extends I> items) {
-        return add(section, null, items, DuplicateStrategy.MERGE);
-    }
-
-    /** Adds items to a section that is not written under a root. */
-    public <I> BulkUpsertBuilder add(Section<I, ?> section, List<? extends I> items, DuplicateStrategy duplicates) {
-        return add(section, null, items, duplicates);
-    }
-
-    /** Adds items to a section under a root, merging repeats of a row. */
-    public <I> BulkUpsertBuilder add(Section<I, ?> section, String root, List<? extends I> items) {
-        return add(section, root, items, DuplicateStrategy.MERGE);
+    /** Adds an item to a section that is not under a root, merging it into one already held for the same row. */
+    public <I> BulkUpsertBuilder add(Section.Unscoped<I, ?> section, I item) {
+        return addRaw(section, null, Collections.singletonList(item), null, DuplicateStrategy.MERGE);
     }
 
     /**
-     * Adds items to a section under a root.
+     * Adds an item to a section that is not under a root.
      *
-     * @param root       the book, chain, token or transaction type, as a ref or a full URN
-     * @param items      items of the section's type
      * @param duplicates what to do with an item for a row the builder already holds
      */
-    public <I> BulkUpsertBuilder add(Section<I, ?> section, String root, List<? extends I> items,
-            DuplicateStrategy duplicates) {
-        return add(section, root, items, null, duplicates);
+    public <I> BulkUpsertBuilder add(Section.Unscoped<I, ?> section, I item, DuplicateStrategy duplicates) {
+        return addRaw(section, null, Collections.singletonList(item), null, duplicates);
     }
 
     /**
-     * Adds items to a section under a root, written with their own update strategy. They go in
-     * an entry of their own in the same request, so items added without a strategy keep the
+     * Adds an item to a section under a root, merging it into one already held for the same row.
+     *
+     * @param root the book, chain, token or transaction type, as a ref or a full URN
+     */
+    public <I> BulkUpsertBuilder add(Section.Scoped<I, ?> section, String root, I item) {
+        return addRaw(section, root, Collections.singletonList(item), null, DuplicateStrategy.MERGE);
+    }
+
+    /**
+     * Adds an item to a section under a root.
+     *
+     * @param duplicates what to do with an item for a row the builder already holds
+     */
+    public <I> BulkUpsertBuilder add(Section.Scoped<I, ?> section, String root, I item,
+            DuplicateStrategy duplicates) {
+        return addRaw(section, root, Collections.singletonList(item), null, duplicates);
+    }
+
+    /**
+     * Adds an item to a section under a root, written with its own update strategy. It goes in
+     * an entry of its own in the same request, so items added without a strategy keep the
      * section's. Only a section under a root can take a second entry; for the others, set the
      * strategy with {@link #configure}.
      *
-     * @param updateStrategy the update strategy of these items; null for the section's own
-     * @throws IllegalArgumentException when a row is already held with another strategy, or the
-     *                                  section is not under a root
+     * @throws IllegalArgumentException when the row is already held with another strategy
      */
-    @Override
-    public <I> BulkUpsertBuilder add(Section<I, ?> section, String root, List<? extends I> items,
+    public <I> BulkUpsertBuilder add(Section.Scoped<I, ?> section, String root, I item,
+            UpdateStrategy updateStrategy) {
+        return addRaw(section, root, Collections.singletonList(item), updateStrategy, DuplicateStrategy.MERGE);
+    }
+
+    /** As {@link #add(Section.Scoped, String, Object, UpdateStrategy)}, saying what to do with a row already held. */
+    public <I> BulkUpsertBuilder add(Section.Scoped<I, ?> section, String root, I item,
             UpdateStrategy updateStrategy, DuplicateStrategy duplicates) {
-        return addRaw(section, root, items, updateStrategy, duplicates);
+        return addRaw(section, root, Collections.singletonList(item), updateStrategy, duplicates);
+    }
+
+    /** Adds items to a section that is not under a root, merging repeats of a row. */
+    public <I> BulkUpsertBuilder addAll(Section.Unscoped<I, ?> section, List<? extends I> items) {
+        return addRaw(section, null, items, null, DuplicateStrategy.MERGE);
+    }
+
+    /** Adds items to a section under a root, merging repeats of a row. */
+    public <I> BulkUpsertBuilder addAll(Section.Scoped<I, ?> section, String root, List<? extends I> items) {
+        return addRaw(section, root, items, null, DuplicateStrategy.MERGE);
     }
 
     /**

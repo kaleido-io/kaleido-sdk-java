@@ -33,7 +33,7 @@ import java.util.function.Consumer;
  * <pre>{@code
  * var batch = subledger.newBulkUpsertBuilder(SectionSettings.of(UpdateStrategy.CREATE_OR_IGNORE)).autoFlush(500);
  * for (TransferInput transfer : transfers) {
- *     batch.addTokenTransfer("usdc", transfer);
+ *     batch.add(Section.TOKEN_TRANSFERS, "usdc", transfer);
  * }
  * batch.execute();
  * }</pre>
@@ -45,7 +45,7 @@ import java.util.function.Consumer;
  * <p>When a flush fails, the add that caused it throws {@link BulkUpsertFailedException} with
  * the rows that were not written; rows sent by earlier flushes stay written.
  */
-public final class BulkUpsertAutoFlush implements SectionAdders<BulkUpsertAutoFlush> {
+public final class BulkUpsertAutoFlush {
 
     private static final Logger log = LoggerFactory.getLogger(BulkUpsertAutoFlush.class);
 
@@ -63,30 +63,47 @@ public final class BulkUpsertAutoFlush implements SectionAdders<BulkUpsertAutoFl
         this.flushAt = flushAt;
     }
 
-    /** Adds items to a section that is not written under a root, flushing as the threshold is reached. */
-    public <I> BulkUpsertAutoFlush add(Section<I, ?> section, List<? extends I> items) {
-        return add(section, null, items, null, DuplicateStrategy.MERGE);
+    /** As {@link BulkUpsertBuilder}'s add, flushing as the threshold is reached. */
+    public <I> BulkUpsertAutoFlush add(Section.Unscoped<I, ?> section, I item) {
+        return addRaw(section, null, Collections.singletonList(item), null, DuplicateStrategy.MERGE);
     }
 
-    public <I> BulkUpsertAutoFlush add(Section<I, ?> section, List<? extends I> items,
+    /** As {@link BulkUpsertBuilder}'s add, flushing as the threshold is reached. */
+    public <I> BulkUpsertAutoFlush add(Section.Unscoped<I, ?> section, I item, DuplicateStrategy duplicates) {
+        return addRaw(section, null, Collections.singletonList(item), null, duplicates);
+    }
+
+    /** As {@link BulkUpsertBuilder}'s add, flushing as the threshold is reached. */
+    public <I> BulkUpsertAutoFlush add(Section.Scoped<I, ?> section, String root, I item) {
+        return addRaw(section, root, Collections.singletonList(item), null, DuplicateStrategy.MERGE);
+    }
+
+    /** As {@link BulkUpsertBuilder}'s add, flushing as the threshold is reached. */
+    public <I> BulkUpsertAutoFlush add(Section.Scoped<I, ?> section, String root, I item,
             DuplicateStrategy duplicates) {
-        return add(section, null, items, null, duplicates);
+        return addRaw(section, root, Collections.singletonList(item), null, duplicates);
     }
 
-    public <I> BulkUpsertAutoFlush add(Section<I, ?> section, String root, List<? extends I> items) {
-        return add(section, root, items, null, DuplicateStrategy.MERGE);
+    /** As {@link BulkUpsertBuilder}'s add, flushing as the threshold is reached. */
+    public <I> BulkUpsertAutoFlush add(Section.Scoped<I, ?> section, String root, I item,
+            UpdateStrategy updateStrategy) {
+        return addRaw(section, root, Collections.singletonList(item), updateStrategy, DuplicateStrategy.MERGE);
     }
 
-    public <I> BulkUpsertAutoFlush add(Section<I, ?> section, String root, List<? extends I> items,
-            DuplicateStrategy duplicates) {
-        return add(section, root, items, null, duplicates);
-    }
-
-    /** As {@link BulkUpsertBuilder#add(Section, String, List, UpdateStrategy, DuplicateStrategy)}. */
-    @Override
-    public <I> BulkUpsertAutoFlush add(Section<I, ?> section, String root, List<? extends I> items,
+    /** As {@link BulkUpsertBuilder}'s add, flushing as the threshold is reached. */
+    public <I> BulkUpsertAutoFlush add(Section.Scoped<I, ?> section, String root, I item,
             UpdateStrategy updateStrategy, DuplicateStrategy duplicates) {
-        return addRaw(section, root, items, updateStrategy, duplicates);
+        return addRaw(section, root, Collections.singletonList(item), updateStrategy, duplicates);
+    }
+
+    /** As {@link BulkUpsertBuilder}'s addAll, flushing as the threshold is reached. */
+    public <I> BulkUpsertAutoFlush addAll(Section.Unscoped<I, ?> section, List<? extends I> items) {
+        return addRaw(section, null, items, null, DuplicateStrategy.MERGE);
+    }
+
+    /** As {@link BulkUpsertBuilder}'s addAll, flushing as the threshold is reached. */
+    public <I> BulkUpsertAutoFlush addAll(Section.Scoped<I, ?> section, String root, List<? extends I> items) {
+        return addRaw(section, root, items, null, DuplicateStrategy.MERGE);
     }
 
     /** As {@link BulkUpsertBuilder#addRaw}. */

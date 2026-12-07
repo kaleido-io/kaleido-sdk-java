@@ -25,18 +25,18 @@ import io.kaleido.sdk.core.JSON;
  *
  * <pre>{@code
  * var result = subledger.bulkQuery(new BulkQuery()
- *         .queryLifecycleTransactions("td-transfer", Query.create().eq("label.uetr", "demo-uetr-tx1"))
- *         .queryRegistryAssets(Query.create().limit(10))
+ *         .query(Section.LIFECYCLE_TRANSACTIONS, "td-transfer", Query.create().eq("label.uetr", "demo-uetr-tx1"))
+ *         .query(Section.REGISTRY_ASSETS, Query.create().limit(10))
  *         .includeChildren(true));
  * }</pre>
  */
-public final class BulkQuery implements SectionQueries<BulkQuery> {
+public final class BulkQuery {
 
     private final ObjectNode body = JSON.MAPPER.createObjectNode();
 
     /** Queries a section that is not under a root, such as assets or books. */
-    public BulkQuery query(Section<?, ?> section, Query query) {
-        return query(section, null, query);
+    public BulkQuery query(Section.Unscoped<?, ?> section, Query query) {
+        return add(section, null, query);
     }
 
     /**
@@ -45,8 +45,11 @@ public final class BulkQuery implements SectionQueries<BulkQuery> {
      *
      * @param root the book, chain, token or transaction type, as a ref or a full URN
      */
-    @Override
-    public BulkQuery query(Section<?, ?> section, String root, Query query) {
+    public BulkQuery query(Section.Scoped<?, ?> section, String root, Query query) {
+        return add(section, root, query);
+    }
+
+    private BulkQuery add(Section<?, ?> section, String root, Query query) {
         section.checkRoot(root);
         var module = body.withObject(section.module().key());
         if (!section.scoped() && module.has(section.key())) {

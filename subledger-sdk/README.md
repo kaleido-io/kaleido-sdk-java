@@ -17,44 +17,44 @@ var subledger = SubledgerClient.fromConfig();
 ### Bulk upsert and bulk query
 
 A bulk body groups collections by module: registry, accounting, blockchain, token and lifecycle.
-Each collection has its own methods, named for its module and itself: `addRegistryAssets`,
-`queryAccountingJournalEntries`, `lifecycleTransactions()`. A collection written under a root (a
-book, a chain, a token or a transaction type) takes that root first, and one entry per root; the
-others take a single entry.
+Each collection is a constant of `Section`, named for its module and itself, such as
+`Section.REGISTRY_ASSETS` or `Section.ACCOUNTING_JOURNAL_ENTRIES`, and carries the types it is
+written and read as: the methods that take it accept only its items and return its rows. A
+collection written under a root (a book, a chain, a token or a transaction type) takes that root
+after the section, and one entry per root; the others take a single entry and no root, and the
+compiler holds you to it.
 
 ```java
 var settings = SectionSettings.of(UpdateStrategy.CREATE_ONLY, LabelStrategy.CREATE_OR_IGNORE);
 
 // PUT /api/v1/bulk
 BulkUpsertResult written = subledger.bulkUpsert(new BulkUpsert()
-        .addRegistryAssets(settings, List.of(new AssetInput().name("USD").decimals(2)))
-        .addLifecycleTransactions("td-transfer", settings.withOptions(ReturnOptions.ROWS),
+        .add(Section.REGISTRY_ASSETS, settings, List.of(new AssetInput().name("USD").decimals(2)))
+        .add(Section.LIFECYCLE_TRANSACTIONS, "td-transfer", settings.withOptions(ReturnOptions.ROWS),
                 List.of(new TransactionInput().name("tx1").labels(Map.of("uetr", "demo-uetr-tx1")))));
-List<Transaction> rows = written.lifecycleTransactions();
+List<Transaction> rows = written.rows(Section.LIFECYCLE_TRANSACTIONS);
 
 // POST /api/v1/bulk/query
 BulkQueryResult found = subledger.bulkQuery(new BulkQuery()
-        .queryLifecycleTransactions("td-transfer", Query.create().eq("label.uetr", "demo-uetr-tx1"))
-        .queryRegistryAssets(Query.create().limit(10))
+        .query(Section.LIFECYCLE_TRANSACTIONS, "td-transfer", Query.create().eq("label.uetr", "demo-uetr-tx1"))
+        .query(Section.REGISTRY_ASSETS, Query.create().limit(10))
         .includeChildren(true));
-List<Transaction> transactions = found.lifecycleTransactions();
-List<Asset> assets = found.registryAssets();
+List<Transaction> transactions = found.items(Section.LIFECYCLE_TRANSACTIONS);
+List<Asset> assets = found.items(Section.REGISTRY_ASSETS);
 ```
 
 `SectionSettings` are the settings the service takes with each entry: `updateStrategy`, what
 to do with a row that already exists, is required; `labelStrategy` is required when the items
 carry labels; and the entry reports back only what its `ReturnOptions` ask for.
 
-The same methods exist in a form that takes the collection as a value, for code that chooses it
-at run time: `add(Section.REGISTRY_ASSETS, settings, items)`, `query(Section.REGISTRY_ASSETS,
-query)`, `found.items(Section.REGISTRY_ASSETS)`. A `Section` carries the types it is written
-and read as. To read rows as a type of your own, a `Map` or a `JsonNode` instead, pass it:
-`found.items(Section.REGISTRY_ASSETS, JsonNode.class)`.
+To read rows as a type of your own, a `Map` or a `JsonNode` instead, pass it:
+`found.items(Section.REGISTRY_ASSETS, JsonNode.class)`. `Section.values()` lists every
+collection, for code that chooses one at run time.
 
 A query result has a page (`count`, `allItems`, `items`) per query: `pages(section)` returns
-them in the order asked, each with the root it read, and a method such as
-`accountingJournalEntries()` returns the items of all of them. Positions, postings, token balances and balance changes, and lifecycle
-events can be queried but not written.
+them in the order asked, each with the root it read, and `items(section)` returns the items of
+all of them. Positions, postings, token balances and balance changes, and lifecycle events can
+be queried but not written.
 
 ### Model types
 
@@ -75,7 +75,7 @@ Amounts and other big integers are strings, as on the wire, and so are times. A 
 fixed set of values is an enum inside its type, such as `PostingInput.DirectionEnum`; a value
 the service adds later reads as `UNKNOWN_DEFAULT_OPEN_API` instead of failing. To take a new
 version of the API, replace the swagger file and build: `SectionSwaggerTest` fails if `Section`
-no longer matches the document, and `SectionMethodsTest` if a section lacks its named methods.
+no longer matches the document. A new collection is one constant in `Section`.
 
 ### BulkUpsertBuilder
 
@@ -87,8 +87,8 @@ var batch = subledger.newBulkUpsertBuilder(
         SectionSettings.of(UpdateStrategy.CREATE_ONLY, LabelStrategy.CREATE_OR_IGNORE));
 batch.configure(Section.LIFECYCLE_TRANSACTIONS, SectionSettings.NONE.withOptions(ReturnOptions.ROWS));
 
-batch.addLifecycleTransaction("td-transfer", new TransactionInput().name("tx1"));
-batch.addLifecycleLeg("td-transfer", new LegInput().transactionUrn("tx1").name("main")
+batch.add(Section.LIFECYCLE_TRANSACTIONS, "td-transfer", new TransactionInput().name("tx1"));
+batch.add(Section.LIFECYCLE_LEGS, "td-transfer", new LegInput().transactionUrn("tx1").name("main")
         .assetUrn("USD").amount("100").fromUrn("alice").toUrn("bob"));
 
 Optional<BulkUpsertResult> result = batch.execute();
@@ -96,9 +96,9 @@ Optional<BulkUpsertResult> result = batch.execute();
 
 | Method | Description |
 | --- | --- |
-| `add<Module><Item>(item, [duplicates])` | Adds an item to a collection that is not under a root, such as `addRegistryAsset(asset)` |
-| `add<Module><Item>(root, item, [updateStrategy], [duplicates])` | Adds an item to a collection under a root, such as `addAccountingHold("primary", hold, UpdateStrategy.CREATE_ONLY)` |
-| `add(section, [root,] items, [duplicates])` | The same for several items, with the collection as a `Section` |
+| `add(section, item, [duplicates])` | Adds an item to a collection that is not under a root, such as `add(Section.REGISTRY_ASSETS, asset)` |
+| `add(section, root, item, [updateStrategy], [duplicates])` | Adds an item to a collection under a root, such as `add(Section.ACCOUNTING_HOLDS, "primary", hold, UpdateStrategy.CREATE_ONLY)` |
+| `addAll(section, [root,] items)` | The same for several items |
 | `configure(section, settings)` | Overrides the default settings for a section, field by field |
 | `addFinalizer(fn)` | Runs `fn` after the next successful `execute()` |
 | `toBulkUpsert()` | The body for the items held |

@@ -74,9 +74,9 @@ class BulkUpsertBuilderTest {
         var accept = subledger.client().newBulkUpsertBuilder(
                 SectionSettings.of(UpdateStrategy.CREATE_ONLY, LabelStrategy.CREATE_OR_IGNORE));
         accept.configure(Section.LIFECYCLE_TRANSACTIONS, SectionSettings.NONE.withOptions(ReturnOptions.ROWS))
-                .addLifecycleTransaction("td-transfer",
+                .add(Section.LIFECYCLE_TRANSACTIONS, "td-transfer",
                         new TransactionInput().name("tx1").labels(Map.of("uetr", "demo-uetr-tx1")))
-                .addLifecycleLeg("td-transfer", LEG);
+                .add(Section.LIFECYCLE_LEGS, "td-transfer", LEG);
 
         assertEquals(json("""
                 {"lifecycle": {
@@ -100,10 +100,10 @@ class BulkUpsertBuilderTest {
 
     @Test
     void writesOneEntryPerRootAndASingleEntryForASectionWithoutOne() {
-        b.addAccountingBook(new BookInput().name("b1"));
-        b.addAccountingHold("b1", hold("h1"));
-        b.addAccountingHold("b2", hold("h1"));
-        b.addAccountingHold("b1", hold("h2"));
+        b.add(Section.ACCOUNTING_BOOKS, new BookInput().name("b1"));
+        b.add(Section.ACCOUNTING_HOLDS, "b1", hold("h1"));
+        b.add(Section.ACCOUNTING_HOLDS, "b2", hold("h1"));
+        b.add(Section.ACCOUNTING_HOLDS, "b1", hold("h2"));
 
         var accounting = b.toBulkUpsert().json().get("accounting");
         assertEquals(json("{\"updateStrategy\":\"create_or_ignore\",\"items\":[{\"name\":\"b1\"}]}"),
@@ -117,7 +117,7 @@ class BulkUpsertBuilderTest {
     @Test
     void configuredSettingsOverrideTheDefaultsFieldByField() {
         var party = new PartyInput().name("p").type("bank");
-        b.add(Section.REGISTRY_ASSETS, List.of(USD)).add(Section.REGISTRY_PARTIES, List.of(party));
+        b.addAll(Section.REGISTRY_ASSETS, List.of(USD)).addAll(Section.REGISTRY_PARTIES, List.of(party));
         b.configure(Section.REGISTRY_ASSETS,
                 SectionSettings.of(UpdateStrategy.CREATE_ONLY).withOptions(ReturnOptions.ROWS));
         b.configure(Section.REGISTRY_ASSETS, SectionSettings.of(UpdateStrategy.CREATE_ONLY));
@@ -135,12 +135,12 @@ class BulkUpsertBuilderTest {
 
     @Test
     void anItemAddedWithItsOwnUpdateStrategyLeavesTheOthersAlone() {
-        b.addAccountingHold("b1", hold("h1"));
-        b.addAccountingHold("b1", hold("h2"), UpdateStrategy.CREATE_OR_REPLACE);
-        b.addAccountingHold("b1", hold("h3"));
-        b.addAccountingHold("b1", hold("h4"), UpdateStrategy.CREATE_OR_REPLACE, DuplicateStrategy.SKIP);
-        b.addAccountingHold("b2", hold("h1"));
-        b.addAccountingHold("b1", hold("h5"), UpdateStrategy.CREATE_OR_IGNORE);
+        b.add(Section.ACCOUNTING_HOLDS, "b1", hold("h1"));
+        b.add(Section.ACCOUNTING_HOLDS, "b1", hold("h2"), UpdateStrategy.CREATE_OR_REPLACE);
+        b.add(Section.ACCOUNTING_HOLDS, "b1", hold("h3"));
+        b.add(Section.ACCOUNTING_HOLDS, "b1", hold("h4"), UpdateStrategy.CREATE_OR_REPLACE, DuplicateStrategy.SKIP);
+        b.add(Section.ACCOUNTING_HOLDS, "b2", hold("h1"));
+        b.add(Section.ACCOUNTING_HOLDS, "b1", hold("h5"), UpdateStrategy.CREATE_OR_IGNORE);
 
         var holds = b.toBulkUpsert().json().at("/accounting/holds");
         assertEquals(List.of("b1", "b1", "b2"), holds.findValuesAsText("bookUrn"));
@@ -153,16 +153,16 @@ class BulkUpsertBuilderTest {
 
     @Test
     void aRowHasOneUpdateStrategy() {
-        b.addAccountingHold("b1", hold("h1"), UpdateStrategy.CREATE_OR_REPLACE);
-        b.addAccountingHold("b1", hold("h2"));
+        b.add(Section.ACCOUNTING_HOLDS, "b1", hold("h1"), UpdateStrategy.CREATE_OR_REPLACE);
+        b.add(Section.ACCOUNTING_HOLDS, "b1", hold("h2"));
 
         // Without a strategy, a repeat joins the row as it is held.
-        b.addAccountingHold("b1", hold("h1").labels(Map.of("a", "1")));
-        b.addAccountingHold("b1", hold("h1"), UpdateStrategy.CREATE_OR_REPLACE, DuplicateStrategy.REPLACE);
+        b.add(Section.ACCOUNTING_HOLDS, "b1", hold("h1").labels(Map.of("a", "1")));
+        b.add(Section.ACCOUNTING_HOLDS, "b1", hold("h1"), UpdateStrategy.CREATE_OR_REPLACE, DuplicateStrategy.REPLACE);
         assertThrows(IllegalArgumentException.class,
-                () -> b.addAccountingHold("b1", hold("h1"), UpdateStrategy.CREATE_ONLY));
+                () -> b.add(Section.ACCOUNTING_HOLDS, "b1", hold("h1"), UpdateStrategy.CREATE_ONLY));
         assertThrows(IllegalArgumentException.class,
-                () -> b.addAccountingHold("b1", hold("h2"), UpdateStrategy.CREATE_ONLY));
+                () -> b.add(Section.ACCOUNTING_HOLDS, "b1", hold("h2"), UpdateStrategy.CREATE_ONLY));
 
         var holds = b.toBulkUpsert().json().at("/accounting/holds");
         assertEquals(List.of("create_or_replace", "create_or_ignore"), holds.findValuesAsText("updateStrategy"));
@@ -172,7 +172,7 @@ class BulkUpsertBuilderTest {
 
     @Test
     void aSectionWithoutARootHasOneUpdateStrategyForTheRequest() {
-        var failure = assertThrows(IllegalArgumentException.class, () -> b.add(Section.REGISTRY_ASSETS, null,
+        var failure = assertThrows(IllegalArgumentException.class, () -> b.addRaw(Section.REGISTRY_ASSETS, null,
                 List.of(USD), UpdateStrategy.CREATE_ONLY, DuplicateStrategy.MERGE));
         assertTrue(failure.getMessage().contains("configure"), failure.getMessage());
         assertFalse(b.hasUpdates());
@@ -180,12 +180,12 @@ class BulkUpsertBuilderTest {
 
     @Test
     void theDuplicateStrategyDecidesWhatHappensToARepeatOfARow() {
-        b.add(Section.LIFECYCLE_STEPS, "tt", List.of(step("tx1").labels(Map.of("a", "1"))));
-        b.add(Section.LIFECYCLE_STEP_STARTS, "tt",
+        b.addAll(Section.LIFECYCLE_STEPS, "tt", List.of(step("tx1").labels(Map.of("a", "1"))));
+        b.addAll(Section.LIFECYCLE_STEP_STARTS, "tt",
                 List.of(new StepStartInput().stepUrn("tx1:s").info(Map.of("n", 1))));
-        b.add(Section.LIFECYCLE_STEPS, "tt", List.of(step("tx1").labels(Map.of("b", "2")), step("tx2")));
-        b.addLifecycleStep("tt", step("tx2").labels(Map.of("c", "3")), DuplicateStrategy.SKIP);
-        b.addLifecycleStepStart("tt", new StepStartInput().stepUrn("tx1:s"), DuplicateStrategy.REPLACE);
+        b.addAll(Section.LIFECYCLE_STEPS, "tt", List.of(step("tx1").labels(Map.of("b", "2")), step("tx2")));
+        b.add(Section.LIFECYCLE_STEPS, "tt", step("tx2").labels(Map.of("c", "3")), DuplicateStrategy.SKIP);
+        b.add(Section.LIFECYCLE_STEP_STARTS, "tt", new StepStartInput().stepUrn("tx1:s"), DuplicateStrategy.REPLACE);
 
         var lifecycle = b.toBulkUpsert().json().get("lifecycle");
         assertEquals(json("""
@@ -197,22 +197,22 @@ class BulkUpsertBuilderTest {
 
     @Test
     void theSameNameUnderAnotherRootOrParentIsAnotherRow() {
-        b.add(Section.ACCOUNTING_ACCOUNTS, "b1", List.of(
+        b.addAll(Section.ACCOUNTING_ACCOUNTS, "b1", List.of(
                 new AccountInput().name("alice"),
                 new AccountInput().name("alice").parentAccountUrn("deposits"),
                 new AccountInput().name("alice")));
-        b.add(Section.ACCOUNTING_ACCOUNTS, "b2", List.of(new AccountInput().name("alice")));
+        b.addAll(Section.ACCOUNTING_ACCOUNTS, "b2", List.of(new AccountInput().name("alice")));
 
         assertEquals(3, b.count());
     }
 
     @Test
     void signalsAreIdentifiedByIdempotencyKeyAndEndingsByTheRowTheyEnd() {
-        b.add(Section.LIFECYCLE_SIGNALS, List.of(
+        b.addAll(Section.LIFECYCLE_SIGNALS, List.of(
                 new SignalInput().idempotencyKey("k1").waitKey("w"),
                 new SignalInput().idempotencyKey("k1").waitKey("w"),
                 new SignalInput().idempotencyKey("k2").waitKey("w")));
-        b.add(Section.ACCOUNTING_HOLD_RELEASES, "b1",
+        b.addAll(Section.ACCOUNTING_HOLD_RELEASES, "b1",
                 List.of(new HoldReleaseInput().holdUrn("h1"), new HoldReleaseInput().holdUrn("h1")));
 
         assertEquals(3, b.count());
@@ -221,9 +221,9 @@ class BulkUpsertBuilderTest {
     @Test
     void aMergeDoesNotChangeTheItemThatWasAdded() {
         var first = new AssetInput().name("USD");
-        b.add(Section.REGISTRY_ASSETS, List.of(first));
+        b.addAll(Section.REGISTRY_ASSETS, List.of(first));
         var sent = b.toBulkUpsert();
-        b.add(Section.REGISTRY_ASSETS, List.of(new AssetInput().name("USD").decimals(2)));
+        b.addAll(Section.REGISTRY_ASSETS, List.of(new AssetInput().name("USD").decimals(2)));
 
         assertEquals(new AssetInput().name("USD"), first);
         assertFalse(sent.json().toString().contains("decimals"));
@@ -232,10 +232,13 @@ class BulkUpsertBuilderTest {
 
     @Test
     void aSectionNeedsItsRootAndOnlyWritableSectionsAreAccepted() {
-        assertThrows(IllegalArgumentException.class, () -> b.add(Section.ACCOUNTING_HOLDS, List.of(hold("h1"))));
-        assertThrows(IllegalArgumentException.class, () -> b.add(Section.REGISTRY_ASSETS, "b1", List.of(USD)));
+        // The typed methods take a root exactly when the section has one; addRaw checks it as it runs.
+        assertThrows(IllegalArgumentException.class, () -> b.addRaw(Section.ACCOUNTING_HOLDS, null,
+                List.of(hold("h1")), null, DuplicateStrategy.MERGE));
+        assertThrows(IllegalArgumentException.class, () -> b.addRaw(Section.REGISTRY_ASSETS, "b1",
+                List.of(USD), null, DuplicateStrategy.MERGE));
         assertThrows(IllegalArgumentException.class,
-                () -> b.add(Section.ACCOUNTING_POSITIONS, "b1", List.of()));
+                () -> b.addAll(Section.ACCOUNTING_POSITIONS, "b1", List.of()));
         assertThrows(IllegalArgumentException.class,
                 () -> subledger.client().newBulkUpsertBuilder(SectionSettings.NONE));
         assertFalse(b.hasUpdates());
@@ -246,17 +249,17 @@ class BulkUpsertBuilderTest {
         subledger.answer = request -> ok("{\"registry\":{\"assets\":{\"created\":[\"urn:kld:asset=USD\"]}}}");
         var finalized = new ArrayList<String>();
         b.configure(Section.REGISTRY_ASSETS, SectionSettings.of(UpdateStrategy.CREATE_ONLY))
-                .add(Section.REGISTRY_ASSETS, List.of(USD))
+                .addAll(Section.REGISTRY_ASSETS, List.of(USD))
                 .addFinalizer(() -> finalized.add("done"));
 
         var result = b.execute().orElseThrow();
-        assertEquals(List.of(), result.registryAssets());
+        assertEquals(List.of(), result.rows(Section.REGISTRY_ASSETS));
 
         assertEquals(List.of("urn:kld:asset=USD"), result.entries(Section.REGISTRY_ASSETS).get(0).created());
         assertEquals(List.of("done"), finalized);
         assertFalse(b.hasUpdates());
 
-        b.add(Section.REGISTRY_ASSETS, List.of(new AssetInput().name("EUR").decimals(2)));
+        b.addAll(Section.REGISTRY_ASSETS, List.of(new AssetInput().name("EUR").decimals(2)));
         b.execute();
 
         assertEquals(List.of(
@@ -282,8 +285,8 @@ class BulkUpsertBuilderTest {
         var entry = new JournalEntryInput().name("wire-42").type("deposit").postings(List.of(
                 new PostingInput().accountUrn("cash").amount("100"),
                 new PostingInput().accountUrn("alice").amount("100")));
-        b.addAccountingJournalEntry("primary", entry);
-        b.addAccountingJournalEntry("primary", entry.labels(Map.of("a", "1")));
+        b.add(Section.ACCOUNTING_JOURNAL_ENTRIES, "primary", entry);
+        b.add(Section.ACCOUNTING_JOURNAL_ENTRIES, "primary", entry.labels(Map.of("a", "1")));
 
         var item = b.toBulkUpsert().json().at("/accounting/journalEntries/0/items/0");
         assertEquals(2, item.get("postings").size());
@@ -295,7 +298,7 @@ class BulkUpsertBuilderTest {
     void itemsOfAnotherTypeCanBeAddedAsJson() {
         b.addRaw(Section.REGISTRY_ASSETS, null, List.of(Map.of("name", "USD", "newField", true)), null,
                 DuplicateStrategy.MERGE);
-        b.addRegistryAsset(USD);
+        b.add(Section.REGISTRY_ASSETS, USD);
 
         assertEquals(json("[{\"name\":\"USD\",\"newField\":true,\"decimals\":2}]"),
                 b.toBulkUpsert().json().at("/registry/assets/items"));
@@ -306,7 +309,7 @@ class BulkUpsertBuilderTest {
     @Test
     void anItemNeedsTheFieldThatNamesItsRow() {
         var failure = assertThrows(IllegalArgumentException.class,
-                () -> b.addAccountingAccount("b1", new AccountInput().parentAccountUrn("deposits")));
+                () -> b.add(Section.ACCOUNTING_ACCOUNTS, "b1", new AccountInput().parentAccountUrn("deposits")));
         assertEquals("an item of accounting.accounts has no name", failure.getMessage());
         assertFalse(b.hasUpdates());
     }
@@ -316,7 +319,7 @@ class BulkUpsertBuilderTest {
         b.configure(Section.REGISTRY_ASSETS, SectionSettings.of(UpdateStrategy.CREATE_ONLY));
         b.clearConfiguration(Section.REGISTRY_ASSETS)
                 .configure(Section.REGISTRY_ASSETS, SectionSettings.of(UpdateStrategy.CREATE_OR_REPLACE));
-        b.addRegistryAsset(USD);
+        b.add(Section.REGISTRY_ASSETS, USD);
         assertEquals("create_or_replace", b.toBulkUpsert().json().at("/registry/assets/updateStrategy").asText());
 
         b.clearConfiguration();
@@ -330,7 +333,7 @@ class BulkUpsertBuilderTest {
         var flushed = new ArrayList<Integer>();
         var auto = b.autoFlush(2).onFlush(result -> flushed.add(result.entries(Section.REGISTRY_ASSETS).size()));
 
-        auto.add(Section.REGISTRY_ASSETS, List.of(new AssetInput().name("A"), new AssetInput().name("B"),
+        auto.addAll(Section.REGISTRY_ASSETS, List.of(new AssetInput().name("A"), new AssetInput().name("B"),
                 new AssetInput().name("C"), new AssetInput().name("D"), new AssetInput().name("E")));
 
         assertEquals(2, subledger.requests.size());
@@ -344,11 +347,11 @@ class BulkUpsertBuilderTest {
     @Test
     void aFailedFlushHandsBackTheRowsItDidNotWrite() {
         var auto = b.autoFlush(2);
-        auto.addRegistryAsset(new AssetInput().name("A"));
+        auto.add(Section.REGISTRY_ASSETS, new AssetInput().name("A"));
         subledger.answer = request -> status(503, "unavailable");
 
         var failure = assertThrows(BulkUpsertFailedException.class,
-                () -> auto.addRegistryAsset(new AssetInput().name("B")));
+                () -> auto.add(Section.REGISTRY_ASSETS, new AssetInput().name("B")));
 
         assertEquals(List.of("A", "B"), failure.upsert().json().at("/registry/assets/items").findValuesAsText("name"));
         assertTrue(failure.retryable());
@@ -361,7 +364,7 @@ class BulkUpsertBuilderTest {
 
     @Test
     void aFinalizerCanFillTheBuilderAgain() {
-        b.addRegistryAsset(USD).addFinalizer(() -> b.addRegistryAsset(new AssetInput().name("EUR")));
+        b.add(Section.REGISTRY_ASSETS, USD).addFinalizer(() -> b.add(Section.REGISTRY_ASSETS, new AssetInput().name("EUR")));
 
         b.execute();
 
@@ -372,7 +375,7 @@ class BulkUpsertBuilderTest {
     @Test
     void everyFinalizerRunsWhenOneThrowsAndTheFailureIsThrownAfterwards() {
         var finalized = new ArrayList<String>();
-        b.addRegistryAsset(USD)
+        b.add(Section.REGISTRY_ASSETS, USD)
                 .addFinalizer(() -> {
                     throw new IllegalStateException("first");
                 })
@@ -392,11 +395,11 @@ class BulkUpsertBuilderTest {
 
     @Test
     void anAddThatFailsLeavesTheBuilderAsItWas() {
-        b.addAccountingHold("b1", hold("h1"), UpdateStrategy.CREATE_OR_REPLACE);
+        b.add(Section.ACCOUNTING_HOLDS, "b1", hold("h1"), UpdateStrategy.CREATE_OR_REPLACE);
 
         assertThrows(IllegalArgumentException.class,
-                () -> b.add(Section.REGISTRY_ASSETS, java.util.Arrays.asList(USD, null)));
-        assertThrows(IllegalArgumentException.class, () -> b.add(Section.ACCOUNTING_HOLDS, "b1",
+                () -> b.addAll(Section.REGISTRY_ASSETS, java.util.Arrays.asList(USD, null)));
+        assertThrows(IllegalArgumentException.class, () -> b.addRaw(Section.ACCOUNTING_HOLDS, "b1",
                 List.of(hold("h9"), hold("h1")), UpdateStrategy.CREATE_ONLY, DuplicateStrategy.MERGE));
 
         assertEquals(1, b.count());
@@ -405,8 +408,8 @@ class BulkUpsertBuilderTest {
 
     @Test
     void aRowCanBeAddedAgainWithTheStrategyItAlreadyHas() {
-        b.addAccountingHold("b1", hold("h1"));
-        b.addAccountingHold("b1", hold("h1"), UpdateStrategy.CREATE_OR_IGNORE);
+        b.add(Section.ACCOUNTING_HOLDS, "b1", hold("h1"));
+        b.add(Section.ACCOUNTING_HOLDS, "b1", hold("h1"), UpdateStrategy.CREATE_OR_IGNORE);
 
         assertEquals(1, b.count());
         assertEquals(1, b.toBulkUpsert().json().at("/accounting/holds").size());
@@ -416,7 +419,7 @@ class BulkUpsertBuilderTest {
     void executeSkipsAndClearsFinalizersWhenTheUpsertFails() {
         subledger.answer = request -> status(404, "{\"error\":\"KA240202: parent not found\"}");
         var finalized = new ArrayList<String>();
-        b.add(Section.REGISTRY_ASSETS, List.of(USD)).addFinalizer(() -> finalized.add("done"));
+        b.addAll(Section.REGISTRY_ASSETS, List.of(USD)).addFinalizer(() -> finalized.add("done"));
 
         var failure = assertThrows(BulkUpsertFailedException.class, b::execute);
         assertEquals(SubledgerErrors.PARENT_NOT_FOUND, SubledgerErrors.code(failure).orElseThrow());
@@ -425,7 +428,7 @@ class BulkUpsertBuilderTest {
         assertFalse(b.hasUpdates());
 
         subledger.answer = request -> ok("{}");
-        b.add(Section.REGISTRY_ASSETS, List.of(USD));
+        b.addAll(Section.REGISTRY_ASSETS, List.of(USD));
         b.execute();
         assertEquals(List.of(), finalized);
     }
@@ -434,9 +437,9 @@ class BulkUpsertBuilderTest {
     void autoFlushSendsEachTimeTheThresholdIsReachedAndKeepsConfiguration() {
         var auto = b.autoFlush(2).configure(Section.REGISTRY_ASSETS, SectionSettings.of(UpdateStrategy.CREATE_ONLY));
 
-        auto.addRegistryAsset(new AssetInput().name("A"));
+        auto.add(Section.REGISTRY_ASSETS, new AssetInput().name("A"));
         assertEquals(0, subledger.requests.size());
-        auto.addRegistryAsset(new AssetInput().name("B")).addRegistryAsset(new AssetInput().name("C"));
+        auto.add(Section.REGISTRY_ASSETS, new AssetInput().name("B")).add(Section.REGISTRY_ASSETS, new AssetInput().name("C"));
         assertEquals(1, subledger.requests.size());
         assertEquals(2, auto.flushedCount());
         assertEquals(3, auto.totalCount());

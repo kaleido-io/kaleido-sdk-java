@@ -59,8 +59,8 @@ class BulkTest {
                    "signals": {"inserted": ["k1"], "ignored": ["k2"]}}}""");
         var settings = SectionSettings.of(UpdateStrategy.CREATE_ONLY, LabelStrategy.CREATE_OR_IGNORE);
         var upsert = new BulkUpsert()
-                .addRegistryAssets(settings.withOptions(ReturnOptions.STATUS), List.of(new AssetInput().name("USD")))
-                .addLifecycleTransactions("td-transfer", settings.withOptions(ReturnOptions.ROWS),
+                .add(Section.REGISTRY_ASSETS, settings.withOptions(ReturnOptions.STATUS), List.of(new AssetInput().name("USD")))
+                .add(Section.LIFECYCLE_TRANSACTIONS, "td-transfer", settings.withOptions(ReturnOptions.ROWS),
                         List.of(new TransactionInput().name("tx1")));
 
         var result = subledger.client().bulkUpsert(upsert);
@@ -82,7 +82,7 @@ class BulkTest {
         var transactions = result.entries(Section.LIFECYCLE_TRANSACTIONS).get(0);
         assertEquals("urn:kld:transactiontype=td-transfer", transactions.root());
         assertEquals("tx1", transactions.rows().get(0).getName());
-        Transaction row = result.lifecycleTransactions().get(0);
+        Transaction row = result.rows(Section.LIFECYCLE_TRANSACTIONS).get(0);
         assertEquals("urn:kld:transactiontype=td-transfer:transaction=tx1", row.getUrn());
         assertEquals("tx1", result.rows(Section.LIFECYCLE_TRANSACTIONS, JsonNode.class).get(0).get("name").asText());
         assertEquals("tx1", result.entries(Section.LIFECYCLE_TRANSACTIONS, Map.class).get(0).rows().get(0).get("name"));
@@ -120,7 +120,7 @@ class BulkTest {
         assertThrows(IllegalArgumentException.class,
                 () -> upsert.add(Section.REGISTRY_ASSETS, settings, List.of(new AssetInput().name("EUR"))));
         assertThrows(IllegalArgumentException.class,
-                () -> upsert.add(Section.ACCOUNTING_HOLDS, settings, List.of(new HoldInput().name("h"))));
+                () -> upsert.addRaw(Section.ACCOUNTING_HOLDS, null, settings, List.of(new HoldInput().name("h"))));
         assertThrows(IllegalArgumentException.class,
                 () -> upsert.add(Section.REGISTRY_PARTIES, SectionSettings.NONE, List.of(new PartyInput().name("p"))));
         assertThrows(IllegalArgumentException.class,
@@ -138,10 +138,10 @@ class BulkTest {
                       "items": [{"name": "wire-42", "type": "deposit", "postings": [{"amount": "10000"}]}]},
                      {"bookUrn": "urn:kld:book=other", "count": 0, "allItems": true, "items": []}]}}""");
         var query = new BulkQuery()
-                .queryAccountingBooks(Query.create().limit(10))
-                .queryAccountingJournalEntries("primary",
+                .query(Section.ACCOUNTING_BOOKS, Query.create().limit(10))
+                .query(Section.ACCOUNTING_JOURNAL_ENTRIES, "primary",
                         Query.create().eq("label.uetr", "demo-uetr-tx1").sort("-created").limit(1))
-                .queryAccountingJournalEntries("other", Query.create())
+                .query(Section.ACCOUNTING_JOURNAL_ENTRIES, "other", Query.create())
                 .includeChildren(true);
 
         var result = subledger.client().bulkQuery(query);
@@ -163,13 +163,13 @@ class BulkTest {
                 pages.stream().map(page -> page.root()).toList());
         assertFalse(pages.get(0).allItems());
 
-        List<JournalEntry> entries = result.accountingJournalEntries();
+        List<JournalEntry> entries = result.items(Section.ACCOUNTING_JOURNAL_ENTRIES);
         assertEquals(1, entries.size());
         assertEquals("wire-42", entries.get(0).getName());
         assertEquals("10000", entries.get(0).getPostings().get(0).getAmount());
 
         assertEquals(List.of(), result.pages(Section.TOKEN_BALANCES));
-        assertEquals(List.of(), result.tokenBalances());
+        assertEquals(List.of(), result.items(Section.TOKEN_BALANCES));
     }
 
     @Test
@@ -177,9 +177,6 @@ class BulkTest {
         var query = new BulkQuery().query(Section.REGISTRY_ASSETS, Query.create());
 
         assertThrows(IllegalArgumentException.class, () -> query.query(Section.REGISTRY_ASSETS, Query.create()));
-        assertThrows(IllegalArgumentException.class, () -> query.query(Section.TOKEN_BALANCES, Query.create()));
-        assertThrows(IllegalArgumentException.class,
-                () -> query.query(Section.REGISTRY_ASSETS, "b1", Query.create()));
     }
 
     @Test
@@ -251,5 +248,12 @@ class BulkTest {
         assertEquals("KA240201", SubledgerErrors.code(new IllegalStateException("KA240201 exists")).orElseThrow());
         assertTrue(SubledgerErrors.code(new IllegalStateException("boom")).isEmpty());
         assertTrue(SubledgerErrors.code(new IllegalStateException("XKA240201")).isEmpty());
+    }
+
+    @Test
+    void aFieldThatWasNotSetIsLeftOut() {
+        // The OpenAPI document calls effectiveTime required; it is still left out when not set.
+        var posting = new PostingInput().accountUrn("cash").amount("1");
+        assertEquals("{\"accountUrn\":\"cash\",\"amount\":\"1\"}", Models.tree(posting).toString());
     }
 }

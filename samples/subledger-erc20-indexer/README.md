@@ -24,11 +24,11 @@ The whole mapping is in
 [`Erc20Indexer.java`](src/main/java/io/kaleido/subledger/sample/erc20/Erc20Indexer.java):
 
 ```java
-builder.addBlockchainTransaction(config.chain(), new ChainTransactionInput()
+builder.add(Section.BLOCKCHAIN_TRANSACTIONS, config.chain(), new ChainTransactionInput()
         .name(hash)
         .source(NAME)
         .info(Map.of("blockNumber", block)));
-builder.addTokenTransfer(config.name(), new TransferInput()
+builder.add(Section.TOKEN_TRANSFERS, config.name(), new TransferInput()
         .name(block + "/" + txIndex + "/" + logIndex)
         .timestamp(timestamp)
         .originUrn(config.transactionUrn(hash))
@@ -98,11 +98,11 @@ Read the token's balances and latest transfers back with a bulk query:
 ```java
 var subledger = SubledgerClient.fromConfig();
 var found = subledger.bulkQuery(new BulkQuery()
-        .queryTokenBalances("mytoken", Query.create().limit(25))
-        .queryTokenTransfers("mytoken", Query.create().sort("-created").limit(10))
+        .query(Section.TOKEN_BALANCES, "mytoken", Query.create().limit(25))
+        .query(Section.TOKEN_TRANSFERS, "mytoken", Query.create().sort("-created").limit(10))
         .includeChildren(true));
 
-for (Balance balance : found.tokenBalances()) {
+for (Balance balance : found.items(Section.TOKEN_BALANCES)) {
     System.out.println(balance.getHolder() + " " + balance.getBalance());
 }
 ```

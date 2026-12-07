@@ -30,22 +30,22 @@ import java.util.List;
  * <pre>{@code
  * var settings = SectionSettings.of(UpdateStrategy.CREATE_ONLY, LabelStrategy.CREATE_OR_IGNORE);
  * subledger.bulkUpsert(new BulkUpsert()
- *         .addRegistryAssets(settings, List.of(new AssetInput().name("USD").decimals(2)))
- *         .addLifecycleTransactions("td-transfer", settings.withOptions(ReturnOptions.ROWS),
+ *         .add(Section.REGISTRY_ASSETS, settings, List.of(new AssetInput().name("USD").decimals(2)))
+ *         .add(Section.LIFECYCLE_TRANSACTIONS, "td-transfer", settings.withOptions(ReturnOptions.ROWS),
  *                 List.of(new TransactionInput().name("tx1").labels(Map.of("uetr", "demo-uetr-tx1")))));
  * }</pre>
  *
- * <p>There is an {@code add} method for each section; the {@code add} methods that take a
- * {@link Section} do the same for a section chosen at run time.
+ * <p>A {@link Section} carries the type of its items, so {@code add} accepts only those, and
+ * takes a root exactly when the section is under one.
  */
-public final class BulkUpsert implements SectionEntries<BulkUpsert> {
+public final class BulkUpsert {
 
     private final ObjectNode body = JSON.MAPPER.createObjectNode();
     private int size;
 
     /** Adds an entry for a section that is not written under a root, such as assets or books. */
-    public <I> BulkUpsert add(Section<I, ?> section, SectionSettings settings, List<? extends I> items) {
-        return add(section, null, settings, items);
+    public <I> BulkUpsert add(Section.Unscoped<I, ?> section, SectionSettings settings, List<? extends I> items) {
+        return addRaw(section, null, settings, items);
     }
 
     /**
@@ -54,8 +54,8 @@ public final class BulkUpsert implements SectionEntries<BulkUpsert> {
      * @param root the book, chain, token or transaction type, as a ref or a full URN; refs inside
      *             the items are read relative to it
      */
-    @Override
-    public <I> BulkUpsert add(Section<I, ?> section, String root, SectionSettings settings, List<? extends I> items) {
+    public <I> BulkUpsert add(Section.Scoped<I, ?> section, String root, SectionSettings settings,
+            List<? extends I> items) {
         return addRaw(section, root, settings, items);
     }
 

@@ -29,13 +29,13 @@ import java.util.List;
  * under a root, and one per query, in the order asked, for a section that is.
  *
  * <pre>{@code
- * List<JournalEntry> entries = result.accountingJournalEntries();
+ * List<JournalEntry> entries = result.items(Section.ACCOUNTING_JOURNAL_ENTRIES);
  * for (var page : result.pages(Section.ACCOUNTING_POSITIONS)) {
  *     log.info("{}: {} positions", page.root(), page.count());
  * }
  * }</pre>
  */
-public final class BulkQueryResult implements SectionItems {
+public final class BulkQueryResult {
 
     private final JsonNode json;
 
@@ -65,7 +65,6 @@ public final class BulkQueryResult implements SectionItems {
     }
 
     /** The items of every page of a section. */
-    @Override
     public <O> List<O> items(Section<?, O> section) {
         return items(section, section.outputType());
     }
