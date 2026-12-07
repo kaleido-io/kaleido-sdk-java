@@ -13,6 +13,9 @@ programming model.
   bindings and `ServiceClient`, the base for typed service clients.
 - [`asset-manager-sdk`](./asset-manager-sdk/README.md) — typed client for the Asset Manager:
   the data model, balances, and bulk upsert and query.
+- [`subledger-sdk`](./subledger-sdk/README.md) — typed client for the Subledger: bulk upsert
+  and query across every collection, and the accounting API's books, accounts, journal entries
+  and positions.
 - [`workflow-engine-sdk`](./workflow-engine-sdk/README.md) — build workflow engine
   providers: transaction handlers, event sources, and event processors.
 
@@ -29,7 +32,8 @@ client.transactionHandler("my-handler", myHandler)
 See the [workflow engine SDK README](./workflow-engine-sdk/README.md) for the configuration
 model, handler types, and complete examples, and
 [`samples/workflow-engine-getting-started`](./samples/workflow-engine-getting-started) for a
-runnable provider.
+runnable provider. [`samples/subledger-erc20-indexer`](./samples/subledger-erc20-indexer) is a
+provider that indexes ERC-20 transfers into the Subledger.
 
 ## Installation
 
