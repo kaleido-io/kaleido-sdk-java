@@ -43,7 +43,11 @@ import java.util.function.Consumer;
  * {@link UpdateStrategy#CREATE_OR_REPLACE} replaces the row with only what that item has.
  *
  * <p>When a flush fails, the add that caused it throws {@link BulkUpsertFailedException} with
- * the rows that were not written; rows sent by earlier flushes stay written.
+ * the rows that were not written; rows sent by earlier flushes stay written. An {@code addAll}
+ * stops there, so the items of its list that follow the one that caused the flush are neither
+ * written nor in the exception. To recover, add the whole list again: with
+ * {@link UpdateStrategy#CREATE_OR_IGNORE} or {@link UpdateStrategy#CREATE_OR_REPLACE} the rows
+ * already written are not an error, where {@link UpdateStrategy#CREATE_ONLY} would reject them.
  */
 public final class BulkUpsertAutoFlush {
 
@@ -96,17 +100,32 @@ public final class BulkUpsertAutoFlush {
         return addRaw(section, root, Collections.singletonList(item), updateStrategy, duplicates);
     }
 
-    /** As {@link BulkUpsertBuilder}'s addAll, flushing as the threshold is reached. */
+    /**
+     * As {@link BulkUpsertBuilder}'s addAll, flushing as the threshold is reached.
+     *
+     * @throws BulkUpsertFailedException when a flush fails. Items earlier in the list may
+     *                                   already be written and those after the failure were not
+     *                                   added, so retry with the whole list and an update
+     *                                   strategy that accepts existing rows
+     */
     public <I> BulkUpsertAutoFlush addAll(Section.Unscoped<I, ?> section, List<? extends I> items) {
         return addRaw(section, null, items, null, DuplicateStrategy.MERGE);
     }
 
-    /** As {@link BulkUpsertBuilder}'s addAll, flushing as the threshold is reached. */
+    /**
+     * As {@link BulkUpsertBuilder}'s addAll, flushing as the threshold is reached.
+     *
+     * @throws BulkUpsertFailedException as {@link #addAll(Section.Unscoped, List)}
+     */
     public <I> BulkUpsertAutoFlush addAll(Section.Scoped<I, ?> section, String root, List<? extends I> items) {
         return addRaw(section, root, items, null, DuplicateStrategy.MERGE);
     }
 
-    /** As {@link BulkUpsertBuilder#addRaw}. */
+    /**
+     * As {@link BulkUpsertBuilder#addRaw}.
+     *
+     * @throws BulkUpsertFailedException as {@link #addAll(Section.Unscoped, List)}
+     */
     public BulkUpsertAutoFlush addRaw(Section<?, ?> section, String root, List<?> items,
             UpdateStrategy updateStrategy, DuplicateStrategy duplicates) {
         // One at a time, so a long list is sent in requests of the flush size.
