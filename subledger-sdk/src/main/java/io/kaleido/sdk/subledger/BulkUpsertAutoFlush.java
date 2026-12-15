@@ -151,7 +151,8 @@ public final class BulkUpsertAutoFlush {
     }
 
     /**
-     * Sends the rows held, if any, then runs the finalizers.
+     * Sends the rows held, if any, then runs the finalizers. The rows count as sent even when a
+     * finalizer throws, since they were written by then.
      *
      * @return what this flush did, or empty when there was nothing to send
      * @throws BulkUpsertFailedException when the upsert fails; it holds the rows not written
@@ -159,8 +160,8 @@ public final class BulkUpsertAutoFlush {
     public Optional<BulkUpsertResult> execute() {
         var flushing = builder.count();
         log.debug("Flushing {} updates (total={})", flushing, totalCount());
-        var result = builder.execute();
-        flushedCount += flushing;
+        // Counted as soon as they are written: a finalizer that throws does not undo the write.
+        var result = builder.execute(() -> flushedCount += flushing);
         result.ifPresent(onFlush);
         return result;
     }

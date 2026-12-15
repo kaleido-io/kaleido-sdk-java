@@ -298,6 +298,16 @@ public final class BulkUpsertBuilder {
      *                                   builder no longer does
      */
     public Optional<BulkUpsertResult> execute() {
+        return execute(() -> {
+        });
+    }
+
+    /**
+     * As {@link #execute()}, running {@code written} once the upsert has been written (or there
+     * was nothing to send) and before any finalizer, so the caller knows of the write even when
+     * a finalizer then throws.
+     */
+    Optional<BulkUpsertResult> execute(Runnable written) {
         // Take what is held first, so a finalizer can fill the builder again.
         var upsert = hasUpdates() ? toBulkUpsert() : null;
         var toRun = List.copyOf(finalizers);
@@ -313,6 +323,7 @@ public final class BulkUpsertBuilder {
                 throw new BulkUpsertFailedException(upsert, e);
             }
         }
+        written.run();
         RuntimeException failure = null;
         for (var finalizer : toRun) {
             try {

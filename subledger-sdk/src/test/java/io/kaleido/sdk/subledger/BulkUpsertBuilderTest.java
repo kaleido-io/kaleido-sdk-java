@@ -345,6 +345,39 @@ class BulkUpsertBuilderTest {
     }
 
     @Test
+    void autoFlushCountsRowsAsSentWhenAFinalizerThrows() {
+        var auto = b.autoFlush(2).addFinalizer(() -> {
+            throw new IllegalStateException("finalizer");
+        });
+        auto.add(Section.REGISTRY_ASSETS, new AssetInput().name("A"));
+
+        assertThrows(IllegalStateException.class, () -> auto.add(Section.REGISTRY_ASSETS, new AssetInput().name("B")));
+
+        assertEquals(1, subledger.requests.size());
+        assertEquals(2, auto.flushedCount());
+        assertEquals(2, auto.totalCount());
+    }
+
+    @Test
+    void anAddAllStopsAtAFailedFlushAndCanBeRetriedWhole() {
+        var assets = List.of(new AssetInput().name("A"), new AssetInput().name("B"), new AssetInput().name("C"),
+                new AssetInput().name("D"), new AssetInput().name("E"));
+        var auto = b.autoFlush(2);
+        subledger.answer = request -> subledger.requests.size() == 2 ? status(503, "unavailable") : ok("{}");
+
+        var failure = assertThrows(BulkUpsertFailedException.class, () -> auto.addAll(Section.REGISTRY_ASSETS, assets));
+
+        // A and B are written, C and D are in the exception, and E was never added.
+        assertEquals(List.of("C", "D"), failure.upsert().json().at("/registry/assets/items").findValuesAsText("name"));
+        assertEquals(2, auto.flushedCount());
+        assertEquals(2, auto.totalCount());
+
+        auto.addAll(Section.REGISTRY_ASSETS, assets).execute();
+        assertEquals(5, subledger.requests.size());
+        assertEquals(7, auto.flushedCount());
+    }
+
+    @Test
     void aFailedFlushHandsBackTheRowsItDidNotWrite() {
         var auto = b.autoFlush(2);
         auto.add(Section.REGISTRY_ASSETS, new AssetInput().name("A"));
