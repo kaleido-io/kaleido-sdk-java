@@ -16,4 +16,5 @@ rootProject.name = "kaleido-sdk-java"
 
 include("core-sdk")
 include("asset-manager-sdk")
+include("subledger-sdk")
 include("workflow-engine-sdk")
