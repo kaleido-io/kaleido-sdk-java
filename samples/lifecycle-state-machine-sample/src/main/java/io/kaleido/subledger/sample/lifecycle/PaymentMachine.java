@@ -22,15 +22,6 @@ import io.kaleido.sdk.subledger.statemachine.Transition;
 
 import java.util.List;
 
-import static io.kaleido.sdk.subledger.statemachine.Definition.finalState;
-import static io.kaleido.sdk.subledger.statemachine.Definition.initial;
-import static io.kaleido.sdk.subledger.statemachine.Definition.on;
-import static io.kaleido.sdk.subledger.statemachine.Definition.state;
-import static io.kaleido.sdk.subledger.statemachine.Definition.stateMachine;
-import static io.kaleido.sdk.subledger.statemachine.Definition.states;
-import static io.kaleido.sdk.subledger.statemachine.Definition.stepFailed;
-import static io.kaleido.sdk.subledger.statemachine.Definition.steps;
-import static io.kaleido.sdk.subledger.statemachine.Definition.then;
 import static io.kaleido.sdk.subledger.statemachine.Next.go;
 import static io.kaleido.sdk.subledger.statemachine.Outcome.COMPLETED;
 import static io.kaleido.sdk.subledger.statemachine.Outcome.FAILED;
@@ -45,16 +36,16 @@ public final class PaymentMachine {
     private PaymentMachine() {
     }
 
-    public static final StateMachine<Void> PAYMENT = stateMachine(
-            initial(go("accepted")),
-            states(
-                    state("accepted",
-                            steps("reserve", "settle"),
-                            then(go("settled"))),
-                    finalState("settled", COMPLETED),
-                    finalState("failed", FAILED)),
-            on(
-                    stepFailed(StateMachine.ANY_STEP, Transition.to(List.of("failed"), (ctx, input) -> {
+    public static final StateMachine<Void> PAYMENT = StateMachine.define(machine -> machine
+            .initial(go("accepted"))
+            .states(states -> states
+                    .state("accepted", state -> state
+                            .steps("reserve", "settle")
+                            .then(go("settled")))
+                    .finalState("settled", COMPLETED)
+                    .finalState("failed", FAILED))
+            .on(on -> on
+                    .stepFailed(StateMachine.ANY_STEP, Transition.to(List.of("failed"), (ctx, input) -> {
                         var step = StateMachine.stepOf(input.transaction(), input.event());
                         return go("failed", new TransactionOutcomeInput()
                                 .error(step.map(s -> s.getName()).orElse("a step") + " failed"));

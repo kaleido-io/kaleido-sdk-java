@@ -234,6 +234,31 @@ public final class StateMachine<C> {
     }
 
     /**
+     * Defines a machine in one nested expression, in the shape of the machine: its states in a
+     * {@code states} block, and its transitions in an {@code on} block.
+     *
+     * <pre>{@code
+     * StateMachine<Void> payment = StateMachine.define(machine -> machine
+     *         .initial(go("accepted"))
+     *         .states(states -> states
+     *                 .state("accepted", state -> state
+     *                         .steps("reserve", "settle")
+     *                         .then(go("settled")))
+     *                 .finalState("settled", Outcome.COMPLETED)
+     *                 .finalState("failed", Outcome.FAILED))
+     *         .on(on -> on
+     *                 .stepFailed(StateMachine.ANY_STEP, go("failed"))));
+     * }</pre>
+     *
+     * @throws IllegalArgumentException when the definition is not valid
+     */
+    public static <C> StateMachine<C> define(Consumer<Builder<C>> definition) {
+        Builder<C> builder = new Builder<>();
+        definition.accept(builder);
+        return builder.build();
+    }
+
+    /**
      * Throws when the initial transition goes to no state or to an unknown one, a state has
      * steps without a {@code then} or a {@code then} without steps, a state declares a step
      * twice, a transition is keyed by a name it can never match, or a transition goes to an
@@ -1037,6 +1062,18 @@ public final class StateMachine<C> {
             return declare(name, Objects.requireNonNull(outcome, "outcome"));
         }
 
+        /** Declares the machine's states together, in their display order. */
+        public Builder<C> states(Consumer<States<C>> declare) {
+            declare.accept(new States<>(this));
+            return this;
+        }
+
+        /** Declares together the transitions that apply in every state that is not final. */
+        public Builder<C> on(Consumer<On<C>> declare) {
+            declare.accept(new On<>(this));
+            return this;
+        }
+
         private Builder<C> declare(String name, Object state) {
             Objects.requireNonNull(name, "name");
             if (states.put(name, state) != null) {
@@ -1148,8 +1185,119 @@ public final class StateMachine<C> {
             return onStepOutcome(step, Transition.of(result));
         }
 
+        /** Declares the state's transitions together. */
+        public StateBuilder<C> on(Consumer<StateOn<C>> declare) {
+            declare.accept(new StateOn<>(this));
+            return this;
+        }
+
         private SimpleState<C> build() {
             return new SimpleState<>(List.copyOf(steps), then, transitions());
+        }
+    }
+
+    /** The states of a machine, as {@link Builder#states} declares them. */
+    public static final class States<C> {
+        private final Builder<C> machine;
+
+        private States(Builder<C> machine) {
+            this.machine = machine;
+        }
+
+        /** As {@link Builder#state(String)}. */
+        public States<C> state(String name) {
+            machine.state(name);
+            return this;
+        }
+
+        /** As {@link Builder#state(String, Consumer)}. */
+        public States<C> state(String name, Consumer<StateBuilder<C>> configure) {
+            machine.state(name, configure);
+            return this;
+        }
+
+        /** As {@link Builder#finalState(String, Outcome)}. */
+        public States<C> finalState(String name, Outcome outcome) {
+            machine.finalState(name, outcome);
+            return this;
+        }
+    }
+
+    /** The transitions of a machine, as {@link Builder#on} declares them. */
+    public static final class On<C> {
+        private final Builder<C> machine;
+
+        private On(Builder<C> machine) {
+            this.machine = machine;
+        }
+
+        /** As {@link TransitionsBuilder#onConditionSignaled(String, Transition)}. */
+        public On<C> conditionSignaled(String condition, Transition<C> transition) {
+            machine.onConditionSignaled(condition, transition);
+            return this;
+        }
+
+        /** As {@link TransitionsBuilder#onConditionSignaled(String, Next)}. */
+        public On<C> conditionSignaled(String condition, Next result) {
+            machine.onConditionSignaled(condition, result);
+            return this;
+        }
+
+        /** As {@link TransitionsBuilder#onStepFailed(String, Transition)}. */
+        public On<C> stepFailed(String step, Transition<C> transition) {
+            machine.onStepFailed(step, transition);
+            return this;
+        }
+
+        /** As {@link TransitionsBuilder#onStepFailed(String, Next)}. */
+        public On<C> stepFailed(String step, Next result) {
+            machine.onStepFailed(step, result);
+            return this;
+        }
+    }
+
+    /** The transitions of a state, as {@link StateBuilder#on} declares them. */
+    public static final class StateOn<C> {
+        private final StateBuilder<C> state;
+
+        private StateOn(StateBuilder<C> state) {
+            this.state = state;
+        }
+
+        /** As {@link TransitionsBuilder#onConditionSignaled(String, Transition)}. */
+        public StateOn<C> conditionSignaled(String condition, Transition<C> transition) {
+            state.onConditionSignaled(condition, transition);
+            return this;
+        }
+
+        /** As {@link TransitionsBuilder#onConditionSignaled(String, Next)}. */
+        public StateOn<C> conditionSignaled(String condition, Next result) {
+            state.onConditionSignaled(condition, result);
+            return this;
+        }
+
+        /** As {@link TransitionsBuilder#onStepFailed(String, Transition)}. */
+        public StateOn<C> stepFailed(String step, Transition<C> transition) {
+            state.onStepFailed(step, transition);
+            return this;
+        }
+
+        /** As {@link TransitionsBuilder#onStepFailed(String, Next)}. */
+        public StateOn<C> stepFailed(String step, Next result) {
+            state.onStepFailed(step, result);
+            return this;
+        }
+
+        /** As {@link StateBuilder#onStepOutcome(String, Transition)}. */
+        public StateOn<C> stepOutcome(String step, Transition<C> transition) {
+            state.onStepOutcome(step, transition);
+            return this;
+        }
+
+        /** As {@link StateBuilder#onStepOutcome(String, Next)}. */
+        public StateOn<C> stepOutcome(String step, Next result) {
+            state.onStepOutcome(step, result);
+            return this;
         }
     }
 }
