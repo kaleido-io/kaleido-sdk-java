@@ -1,0 +1,1 @@
+packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"io.kaleido.sdk.assetmanager"},{"l":"io.kaleido.sdk.assetmanager.model"}];updateSearchResults();
