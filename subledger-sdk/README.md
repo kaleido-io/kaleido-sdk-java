@@ -216,6 +216,30 @@ follow, and the diagram `mermaid()` draws.
 | `onConditionSignaled`, `onStepFailed` | Transitions that apply in every non-final state, tried after the state's own |
 | `transactionFilter`, `expectedStates`, `prepareStep` | Options, described below |
 
+The same definition can be written as one nested expression, with the static methods of
+`Definition`. It reads in the shape of the machine, as the TypeScript SDK's definition does, and
+gives the same machine:
+
+```java
+import static io.kaleido.sdk.subledger.statemachine.Definition.*;
+
+StateMachine<Void> transfer = stateMachine(
+        initial(go("accepted")),
+        states(
+                state("accepted",
+                        step("debit"),
+                        step("notify", input -> input.updatedTransaction().labels().containsKey("notify")),
+                        then(go("completed"))),
+                finalState("completed", COMPLETED),
+                finalState("failed", FAILED)),
+        on(
+                stepFailed(StateMachine.ANY_STEP, go("failed"))));
+```
+
+Here `on(...)` holds `conditionSignaled`, `stepFailed` and, in a state, `stepOutcome`, in place
+of the builder's `onConditionSignaled`, `onStepFailed` and `onStepOutcome`. The config type comes
+from the variable the machine is assigned to.
+
 States are kept in the order declared, which is their display order. `build()` throws
 `IllegalArgumentException` for a definition that cannot work: a transition to an unknown state,
 steps without a `then` or a `then` without steps, a step declared twice in a state, or a
