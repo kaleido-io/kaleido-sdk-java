@@ -72,7 +72,7 @@ public final class BulkUpsertBuilder {
     private record EntryKey(SectionKey section, SectionSettings settings) {
     }
 
-    private final SubledgerClient client;
+    private final SubledgerWriter client;
     private final SectionSettings defaults;
     private final Map<Section<?, ?>, SectionSettings> configured = new HashMap<>();
     private final Map<SectionKey, Map<String, Held>> sections = new LinkedHashMap<>();
@@ -80,15 +80,27 @@ public final class BulkUpsertBuilder {
     private int count;
 
     /**
+     * @param client   what {@link #execute()} sends through, such as a {@link SubledgerClient}
      * @param defaults the settings of every section not overridden by {@link #configure}; needs
      *                 an {@code updateStrategy}
      */
-    public BulkUpsertBuilder(SubledgerClient client, SectionSettings defaults) {
+    public BulkUpsertBuilder(SubledgerWriter client, SectionSettings defaults) {
         if (defaults == null || defaults.updateStrategy() == null) {
             throw new IllegalArgumentException("the default settings need an updateStrategy");
         }
         this.client = client;
         this.defaults = defaults;
+    }
+
+    /**
+     * A builder that only collects: {@link #execute()} throws {@link IllegalStateException}. Take
+     * what it holds with {@link #toBulkUpsert()} and send that yourself.
+     *
+     * @param defaults the settings of every section not overridden by {@link #configure}; needs
+     *                 an {@code updateStrategy}
+     */
+    public static BulkUpsertBuilder detached(SectionSettings defaults) {
+        return new BulkUpsertBuilder(null, defaults);
     }
 
     /** Adds an item to a section that is not under a root, merging it into one already held for the same row. */
@@ -296,6 +308,7 @@ public final class BulkUpsertBuilder {
      * @return what the upsert did, or empty when there was nothing to send
      * @throws BulkUpsertFailedException when the upsert fails; it holds the upsert, which the
      *                                   builder no longer does
+     * @throws IllegalStateException     when the builder is {@link #detached}; it keeps its rows
      */
     public Optional<BulkUpsertResult> execute() {
         return execute(() -> {
@@ -308,6 +321,10 @@ public final class BulkUpsertBuilder {
      * a finalizer then throws.
      */
     Optional<BulkUpsertResult> execute(Runnable written) {
+        if (client == null) {
+            // Refused before anything is cleared, so the rows are still there to take.
+            throw new IllegalStateException("a detached builder cannot be executed: send its toBulkUpsert()");
+        }
         // Take what is held first, so a finalizer can fill the builder again.
         var upsert = hasUpdates() ? toBulkUpsert() : null;
         var toRun = List.copyOf(finalizers);
