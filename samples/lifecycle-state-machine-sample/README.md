@@ -13,16 +13,15 @@ A workflow engine event processor that drives payment transactions with a state 
   `StateMachines.handleEvents`.
 
 ```java
-public static final StateMachine<Void> PAYMENT = StateMachine.define(machine -> machine
+public static final StateMachine<Void> PAYMENT = StateMachine.<Void>define()
         .initial(go("accepted"))
-        .states(states -> states
-                .state("accepted", state -> state
-                        .steps("reserve", "settle")
-                        .then(go("settled")))
-                .finalState("settled", COMPLETED)
-                .finalState("failed", FAILED))
-        .on(on -> on
-                .stepFailed(StateMachine.ANY_STEP, Transition.to(List.of("failed"), (ctx, input) -> ...))));
+        .state("accepted", state -> state
+                .steps("reserve", "settle")
+                .then(go("settled")))
+        .finalState("settled", Outcome.COMPLETED)
+        .finalState("failed", Outcome.FAILED)
+        .onStepFailed(StateMachine.ANY_STEP, Transition.to(List.of("failed"), (ctx, input) -> ...))
+        .build();
 ```
 
 The workflows that carry out `reserve` and `settle` are outside this sample: something else has
