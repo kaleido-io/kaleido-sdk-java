@@ -16,11 +16,12 @@ var subledger = SubledgerClient.fromConfig();
 
 ### Bulk upsert and bulk query
 
-A bulk body groups collections by module: registry, accounting, blockchain, token and lifecycle.
+A bulk body groups collections by module: registry, accounting, blockchain, token, lifecycle
+and data.
 Each collection is a constant of `Section`, named for its module and itself, such as
 `Section.REGISTRY_ASSETS` or `Section.ACCOUNTING_JOURNAL_ENTRIES`, and carries the types it is
 written and read as: the methods that take it accept only its items and return its rows. A
-collection written under a root (a book, a chain, a token or a transaction type) takes that root
+collection written under a root (a book, a chain, a token, a transaction type or a store) takes that root
 after the section, and one entry per root; the others take a single entry and no root, and the
 compiler holds you to it.
 
@@ -112,8 +113,8 @@ An item of a collection under a root can be added with its own `updateStrategy`,
 the collection's. It is sent in the same request, in an entry of its own, and the items added
 without one are not affected. A row has one strategy: adding it again with another throws
 `IllegalArgumentException`. A collection that is not under a root (`registry.*`,
-`accounting.books`, `blockchain.chains`, `token.tokens`, `lifecycle.transactionTypes` and
-`lifecycle.signals`) has a single entry in a request and so one strategy, set with `configure`;
+`accounting.books`, `blockchain.chains`, `token.tokens`, `lifecycle.transactionTypes`,
+`lifecycle.signals` and `data.stores`) has a single entry in a request and so one strategy, set with `configure`;
 its add methods take none.
 
 Items for the same row are combined by `DuplicateStrategy`: `MERGE` (the default) deep-merges,

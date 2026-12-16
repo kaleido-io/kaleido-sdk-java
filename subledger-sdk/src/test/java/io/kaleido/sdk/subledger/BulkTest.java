@@ -233,8 +233,8 @@ class BulkTest {
                 assertNotNull(section.module().rootField(), section.path());
             }
         }
-        assertEquals(38, Section.values().stream().filter(Section::writable).count());
-        assertEquals(43, Section.values().size());
+        assertEquals(42, Section.values().stream().filter(Section::writable).count());
+        assertEquals(47, Section.values().size());
     }
 
     @Test

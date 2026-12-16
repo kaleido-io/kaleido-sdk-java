@@ -22,7 +22,8 @@ public enum BulkModule {
     ACCOUNTING("accounting", "bookUrn"),
     BLOCKCHAIN("blockchain", "chainUrn"),
     TOKEN("token", "tokenUrn"),
-    LIFECYCLE("lifecycle", "transactionTypeUrn");
+    LIFECYCLE("lifecycle", "transactionTypeUrn"),
+    DATA("data", "storeUrn");
 
     private final String key;
     private final String rootField;
