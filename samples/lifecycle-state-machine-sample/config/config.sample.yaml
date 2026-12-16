@@ -1,0 +1,23 @@
+# Connection details for the lifecycle state machine sample (KALEIDO_CONFIG_FILE).
+# Copy this file to config/config.yaml and fill in your values.
+
+workflow-engine:
+  providerName: payment-lifecycle
+  providerMetadata:
+    displayName: Payment Lifecycle
+    description: Drives payment transactions from their lifecycle events
+  url: https://my-account.my-kaleido.io/endpoint/my-environment/my-workflow-engine/rest
+  auth:
+    type: basic
+    username: my-api-key-name
+    password: my-api-key
+
+# The Subledger whose transactions the machine drives.
+service-bindings:
+  subledger:
+    bindingType: non-hosted
+    url: https://my-account.my-kaleido.io/endpoint/my-environment/my-subledger/rest
+    auth:
+      type: basic
+      username: my-api-key-name
+      password: my-api-key

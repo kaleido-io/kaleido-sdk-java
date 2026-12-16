@@ -1,0 +1,51 @@
+// Copyright © 2026 Kaleido, Inc.
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package io.kaleido.subledger.sample.lifecycle;
+
+import io.kaleido.sdk.subledger.model.TransactionOutcomeInput;
+import io.kaleido.sdk.subledger.statemachine.Outcome;
+import io.kaleido.sdk.subledger.statemachine.StateMachine;
+import io.kaleido.sdk.subledger.statemachine.Transition;
+
+import java.util.List;
+
+import static io.kaleido.sdk.subledger.statemachine.Next.go;
+
+/**
+ * A simple payment lifecycle. Each state is a fact about the payment. In {@code accepted} the
+ * payment runs the reserve step, then the settle step, and then becomes settled. Any failed step
+ * makes it failed. Entering either final state concludes the payment.
+ */
+public final class PaymentMachine {
+
+    private PaymentMachine() {
+    }
+
+    public static final StateMachine<Void> PAYMENT = StateMachine.<Void>define()
+            .initial(go("accepted"))
+            .state("accepted", state -> state
+                    .steps("reserve", "settle")
+                    .then(go("settled")))
+            .finalState("settled", Outcome.COMPLETED)
+            .finalState("failed", Outcome.FAILED)
+            .onStepFailed(StateMachine.ANY_STEP, Transition.to(List.of("failed"), (ctx, input) -> {
+                var step = StateMachine.stepOf(input.transaction(), input.event());
+                return go("failed", new TransactionOutcomeInput()
+                        .error(step.map(s -> s.getName()).orElse("a step") + " failed"));
+            }))
+            .build();
+}
