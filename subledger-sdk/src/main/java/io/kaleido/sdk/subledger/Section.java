@@ -26,8 +26,8 @@ import static io.kaleido.sdk.subledger.BulkModule.*;
 
 /**
  * A collection in a bulk body, with the type it is written as and the type it is read as. A
- * scoped section is written and queried under a root (a book, a chain, a token or a transaction
- * type) and takes one entry per root; the others take a single entry.
+ * scoped section is written and queried under a root (a book, a chain, a token, a transaction
+ * type or a store) and takes one entry per root; the others take a single entry.
  *
  * @param <I> the type of an item a bulk upsert writes to the section; {@code Void} for a section
  *            that can only be queried
@@ -135,9 +135,20 @@ public abstract sealed class Section<I, O> permits Section.Unscoped, Section.Sco
             scoped(LIFECYCLE, "legs", LegInput.class, Leg.class, "transactionUrn", "name");
     public static final Scoped<ConditionInput, Condition> LIFECYCLE_CONDITIONS =
             scoped(LIFECYCLE, "conditions", ConditionInput.class, Condition.class, "transactionUrn", "name");
+    public static final Scoped<StateTransitionInput, StateTransition> LIFECYCLE_STATE_TRANSITIONS =
+            scoped(LIFECYCLE, "stateTransitions", StateTransitionInput.class, StateTransition.class,
+                    "transactionUrn", "name");
     /** Query only. */
     public static final Scoped<Void, Event> LIFECYCLE_EVENTS =
             queryOnly(LIFECYCLE, "events", Event.class);
+
+    // ── Data: all but stores are under a store, by storeUrn.
+    public static final Unscoped<StoreInput, Store> DATA_STORES =
+            unscoped(DATA, "stores", StoreInput.class, Store.class, "name");
+    public static final Scoped<FolderInput, Folder> DATA_FOLDERS =
+            scoped(DATA, "folders", FolderInput.class, Folder.class, "parentFolderUrn", "name");
+    public static final Scoped<DataItemInput, DataItem> DATA_ITEMS =
+            scoped(DATA, "items", DataItemInput.class, DataItem.class, "folderUrn", "name");
 
     private final BulkModule module;
     private final String key;
@@ -254,7 +265,7 @@ public abstract sealed class Section<I, O> permits Section.Unscoped, Section.Sco
     }
 
     /**
-     * A section under a root (a book, a chain, a token or a transaction type): a bulk body has
+     * A section under a root (a book, a chain, a token, a transaction type or a store): a bulk body has
      * an entry for it per root, so its methods take the root.
      *
      * @param <I> the type of an item written to the section; {@code Void} when it is query only

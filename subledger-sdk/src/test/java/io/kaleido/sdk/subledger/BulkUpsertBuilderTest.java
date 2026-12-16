@@ -378,6 +378,34 @@ class BulkUpsertBuilderTest {
     }
 
     @Test
+    void aDetachedBuilderCollectsRowsAndRefusesToSendThem() {
+        var detached = BulkUpsertBuilder.detached(SectionSettings.of(UpdateStrategy.CREATE_OR_IGNORE));
+        detached.add(Section.REGISTRY_ASSETS, USD);
+
+        assertThrows(IllegalStateException.class, detached::execute);
+
+        assertEquals(1, detached.count());
+        assertEquals("USD", detached.toBulkUpsert().json().at("/registry/assets/items/0/name").asText());
+        assertTrue(subledger.requests.isEmpty());
+    }
+
+    @Test
+    void aBuilderSendsThroughAnyWriter() {
+        var sent = new ArrayList<BulkUpsert>();
+        SubledgerWriter writer = upsert -> {
+            sent.add(upsert);
+            return null;
+        };
+
+        var result = new BulkUpsertBuilder(writer, SectionSettings.of(UpdateStrategy.CREATE_OR_IGNORE))
+                .add(Section.REGISTRY_ASSETS, USD)
+                .execute();
+
+        assertTrue(result.isEmpty());
+        assertEquals(1, sent.get(0).size());
+    }
+
+    @Test
     void aFailedFlushHandsBackTheRowsItDidNotWrite() {
         var auto = b.autoFlush(2);
         auto.add(Section.REGISTRY_ASSETS, new AssetInput().name("A"));

@@ -56,7 +56,7 @@ import java.util.function.Supplier;
  * {@code deposits:alice} for a nested account. A lookup returns empty for a 404; any other status
  * outside 2xx throws {@link ServiceClientException}.
  */
-public class SubledgerClient extends ServiceClient {
+public class SubledgerClient extends ServiceClient implements SubledgerReader, SubledgerWriter {
 
     /** The binding name {@link #fromConfig()} resolves. */
     public static final String DEFAULT_BINDING = "subledger";
@@ -145,11 +145,13 @@ public class SubledgerClient extends ServiceClient {
      * Writes any mix of collections in one request. Each row may be named only once;
      * {@link #newBulkUpsertBuilder} combines repeats for you.
      */
+    @Override
     public BulkUpsertResult bulkUpsert(BulkUpsert upsert) {
         return put(apiPrefix + "/bulk", upsert, BulkUpsertResult.class);
     }
 
     /** Queries any mix of collections in one request. */
+    @Override
     public BulkQueryResult bulkQuery(BulkQuery query) {
         return post(apiPrefix + "/bulk/query", query, BulkQueryResult.class);
     }

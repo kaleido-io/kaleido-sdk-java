@@ -14,8 +14,8 @@ programming model.
 - [`asset-manager-sdk`](./asset-manager-sdk/README.md) — typed client for the Asset Manager:
   the data model, balances, and bulk upsert and query.
 - [`subledger-sdk`](./subledger-sdk/README.md) — typed client for the Subledger: bulk upsert
-  and query across every collection, and the accounting API's books, accounts, journal entries
-  and positions.
+  and query across every collection, the accounting API's books, accounts, journal entries
+  and positions, and a state machine for a transaction type's lifecycle.
 - [`workflow-engine-sdk`](./workflow-engine-sdk/README.md) — build workflow engine
   providers: transaction handlers, event sources, and event processors.
 
@@ -33,7 +33,9 @@ See the [workflow engine SDK README](./workflow-engine-sdk/README.md) for the co
 model, handler types, and complete examples, and
 [`samples/workflow-engine-getting-started`](./samples/workflow-engine-getting-started) for a
 runnable provider. [`samples/subledger-erc20-indexer`](./samples/subledger-erc20-indexer) is a
-provider that indexes ERC-20 transfers into the Subledger.
+provider that indexes ERC-20 transfers into the Subledger, and
+[`samples/lifecycle-state-machine-sample`](./samples/lifecycle-state-machine-sample) one that
+drives payment transactions with a Subledger state machine.
 
 ## Installation
 
