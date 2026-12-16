@@ -1,0 +1,1 @@
+packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"io.kaleido.sdk.core"},{"l":"io.kaleido.sdk.core.config"},{"l":"io.kaleido.sdk.core.http"}];updateSearchResults();
